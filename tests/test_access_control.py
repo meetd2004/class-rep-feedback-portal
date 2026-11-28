@@ -7,7 +7,7 @@ from tests.conftest import extract_csrf_token, login_as
 
 
 def test_unauthenticated_routes_redirect_to_login(client) -> None:
-    for path in ("/student/dashboard", "/feedback/new", "/feedback/1", "/rep/dashboard"):
+    for path in ("/student/dashboard", "/feedback/new", "/feedback/1", "/rep/dashboard", "/rep/audit-log"):
         resp = client.get(path, follow_redirects=False)
         assert resp.status_code == 302
         assert resp.headers["Location"].endswith("/login")
@@ -58,6 +58,7 @@ def test_student_cannot_view_edit_or_delete_another_students_feedback(app, clien
 def test_student_cannot_access_rep_routes(client) -> None:
     login_as(client, "aoife.brennan@nci-demo.example", "StudentDemo!2026")
     assert client.get("/rep/dashboard").status_code == 403
+    assert client.get("/rep/audit-log").status_code == 403
     assert client.get("/rep/feedback/1").status_code == 403
     assert client.get("/rep/api/queue-summary").status_code == 403
 
@@ -95,6 +96,11 @@ def test_rep_cannot_access_student_submission_routes(client) -> None:
 
 
 def test_out_of_cohort_rep_cannot_access_group_b_feedback(client) -> None:
+    # Generate a Group B rep audit event first, then sign out
+    login_as(client, "niamh.gallagher@nci-demo.example", "RepDemo!2026")
+    groupb_token = extract_csrf_token(client.get("/rep/dashboard").get_data(as_text=True))
+    client.post("/logout", data={"csrf_token": groupb_token})
+
     login_as(client, "groupa.rep@nci-demo.example", "RepDemo!2026")
 
     rep_dash = client.get("/rep/dashboard")
@@ -119,3 +125,8 @@ def test_out_of_cohort_rep_cannot_access_group_b_feedback(client) -> None:
         ).status_code
         == 403
     )
+
+    # Group A rep's audit log must remain isolated from Group B rep sign-ins/events
+    audit_html = client.get("/rep/audit-log").get_data(as_text=True)
+    assert "groupa.rep@nci-demo.example" in audit_html
+    assert "niamh.gallagher@nci-demo.example" not in audit_html

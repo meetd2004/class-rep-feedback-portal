@@ -9,7 +9,7 @@ from flask_wtf.csrf import CSRFError, CSRFProtect
 
 from app.config import Config
 from app.db import close_db, init_db_and_seed, reset_and_seed_db
-from app.security import hash_password, load_current_user
+from app.security import hash_password, load_current_user, log_security_event
 
 csrf = CSRFProtect()
 
@@ -48,11 +48,17 @@ def create_app(test_config: dict[str, Any] | type[Config] | None = None) -> Flas
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        response.headers["Permissions-Policy"] = (
+            "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+        )
+        response.headers["Cross-Origin-Opener-Policy"] = "same-origin"
+        response.headers["Cross-Origin-Resource-Policy"] = "same-origin"
         response.headers["Content-Security-Policy"] = (
             "default-src 'self'; "
             "style-src 'self'; "
             "script-src 'self'; "
             "img-src 'self' data:; "
+            "object-src 'none'; "
             "form-action 'self'; "
             "frame-ancestors 'none'; "
             "base-uri 'self'"
@@ -64,6 +70,12 @@ def create_app(test_config: dict[str, Any] | type[Config] | None = None) -> Flas
 
     @app.errorhandler(CSRFError)
     def handle_csrf_error(_error: CSRFError) -> tuple[str, int]:
+        log_security_event(
+            "CSRF_FAILURE",
+            "DENIED",
+            f"CSRF token check failed on {request.method} {request.path}",
+            commit=True,
+        )
         return (
             render_template(
                 "error.html",
@@ -88,6 +100,12 @@ def create_app(test_config: dict[str, Any] | type[Config] | None = None) -> Flas
 
     @app.errorhandler(403)
     def handle_forbidden(_error: Exception) -> tuple[str, int]:
+        log_security_event(
+            "ACCESS_DENIED",
+            "DENIED",
+            f"Forbidden request blocked on {request.method} {request.path}",
+            commit=True,
+        )
         return (
             render_template(
                 "error.html",

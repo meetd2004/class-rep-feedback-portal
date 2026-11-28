@@ -110,3 +110,39 @@ class AttachmentModel:
             is_image=bool(row["is_image"]),
             created_at=str(row["created_at"]),
         )
+
+
+@dataclass(frozen=True)
+class AuditLogModel:
+    """Append-only security audit entry recording auth, access control, and CRUD events."""
+
+    id: int
+    event_type: str
+    outcome: str
+    actor_id: int | None
+    actor_email: str | None
+    actor_role: str | None
+    cohort: str | None
+    target_type: str | None
+    target_id: int | None
+    ip_address: str
+    details: str
+    created_at: str
+
+    @classmethod
+    def from_row(cls, row: sqlite3.Row) -> AuditLogModel:
+        """Map a SQLite audit_logs row into a domain record."""
+        return cls(
+            id=int(row["id"]),
+            event_type=str(row["event_type"]),
+            outcome=str(row["outcome"]),
+            actor_id=int(row["actor_id"]) if row["actor_id"] is not None else None,
+            actor_email=str(row["actor_email"]) if row["actor_email"] is not None else None,
+            actor_role=str(row["actor_role"]) if row["actor_role"] is not None else None,
+            cohort=str(row["cohort"]) if row["cohort"] is not None else None,
+            target_type=str(row["target_type"]) if row["target_type"] is not None else None,
+            target_id=int(row["target_id"]) if row["target_id"] is not None else None,
+            ip_address=str(row["ip_address"]),
+            details=str(row["details"]),
+            created_at=str(row["created_at"]),
+        )

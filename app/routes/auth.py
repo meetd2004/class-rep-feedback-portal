@@ -11,9 +11,11 @@ from app.security import (
     establish_user_session,
     hash_password,
     is_login_rate_limited,
+    log_security_event,
     login_required,
     record_failed_login,
     validate_login_input,
+    validate_new_password_strength,
     verify_password,
 )
 
@@ -53,6 +55,13 @@ def login() -> object:
         remote_addr = request.remote_addr or "unknown"
 
         if is_login_rate_limited(email_value or raw_email, remote_addr):
+            log_security_event(
+                "LOGIN_RATE_LIMITED",
+                "DENIED",
+                "Sign-in blocked due to repeated failed attempts.",
+                actor_email=email_value or raw_email[:120],
+                commit=True,
+            )
             error_message = "Too many failed sign-in attempts. Please wait a few minutes and try again."
             field_errors = {}
             status_code = 429
@@ -63,11 +72,25 @@ def login() -> object:
             user = authenticate_user(email_value, raw_password)
             if user is None:
                 record_failed_login(email_value, remote_addr)
+                log_security_event(
+                    "LOGIN_FAILED",
+                    "DENIED",
+                    "Invalid sign-in credentials submitted.",
+                    actor_email=email_value,
+                    commit=True,
+                )
                 # Generic error avoids confirming whether an email exists.
                 error_message = "Invalid email or password."
             else:
                 clear_failed_logins(email_value, remote_addr)
                 establish_user_session(user)
+                log_security_event(
+                    "LOGIN_SUCCESS",
+                    "SUCCESS",
+                    "Authenticated session established with client fingerprint.",
+                    actor=user,
+                    commit=True,
+                )
                 flash(f"Welcome back, {user['full_name']}.", "success")
                 return redirect(_dashboard_for_role(user["role"]))
 
@@ -112,19 +135,35 @@ def change_password() -> object:
     errors: dict[str, str] = {}
     if not current_password or not verify_password(user_row["password_hash"], current_password):
         errors["current"] = "Current password is incorrect."
-    if len(new_password) < 8 or len(new_password) > 128:
-        errors["new"] = "New password must be between 8 and 128 characters."
-    elif new_password == current_password:
-        errors["new"] = "New password must differ from your current password."
+    strength_error = validate_new_password_strength(new_password, current_password)
+    if strength_error is not None:
+        errors["new"] = strength_error
     if new_password != confirm_password:
         errors["confirm"] = "Password confirmation does not match."
 
     if errors:
+        log_security_event(
+            "PASSWORD_CHANGE_FAILED",
+            "DENIED",
+            "Credential update failed validation checks.",
+            actor=user_row,
+            target_type="user",
+            target_id=int(user_row["id"]),
+            commit=True,
+        )
         return render_template("account.html", profile=user_row, errors=errors), 400
 
     db.execute(
         "UPDATE users SET password_hash = ? WHERE id = ?;",
         (hash_password(new_password), g.user["id"]),
+    )
+    log_security_event(
+        "PASSWORD_CHANGED",
+        "SUCCESS",
+        "User credential updated and active session rotated.",
+        actor=user_row,
+        target_type="user",
+        target_id=int(user_row["id"]),
     )
     db.commit()
     establish_user_session(user_row)
@@ -136,6 +175,13 @@ def change_password() -> object:
 @login_required
 def logout() -> object:
     """Clear the authenticated session via POST + CSRF."""
+    log_security_event(
+        "LOGOUT",
+        "SUCCESS",
+        "User signed out and cleared session.",
+        actor=g.user,
+        commit=True,
+    )
     session.clear()
     flash("You have been signed out securely.", "info")
     return redirect(url_for("auth.login"))

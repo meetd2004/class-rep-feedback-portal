@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import re
 import secrets
 import sqlite3
@@ -13,13 +15,14 @@ from typing import Any, Callable, TypeVar
 
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerifyMismatchError
-from flask import abort, current_app, flash, g, redirect, session, url_for
+from flask import abort, current_app, flash, g, redirect, request, session, url_for
 from werkzeug.utils import secure_filename
 
-from app.db import get_db
+from app.db import get_db, utc_now_iso
 
 EMAIL_PATTERN = re.compile(r"^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$")
 SESSION_IDLE_TIMEOUT_SECONDS = 1800  # 30-minute idle timeout
+SESSION_ABSOLUTE_TIMEOUT_SECONDS = 14400  # 4-hour absolute session cap
 LOGIN_WINDOW_SECONDS = 300  # 5-minute sliding rate-limit window
 MAX_FAILED_LOGINS = 5
 
@@ -105,20 +108,82 @@ def clear_failed_logins(identifier: str, remote_addr: str) -> None:
     _attempt_store().pop(key, None)
 
 
+def _current_ua_hash() -> str:
+    """Return a short SHA-256 digest of the request User-Agent for session binding."""
+    ua = request.headers.get("User-Agent", "")
+    return hashlib.sha256(ua.encode("utf-8", errors="ignore")).hexdigest()[:24]
+
+
+def log_security_event(
+    event_type: str,
+    outcome: str,
+    details: str,
+    *,
+    actor: sqlite3.Row | None = None,
+    actor_email: str | None = None,
+    cohort: str | None = None,
+    target_type: str | None = None,
+    target_id: int | None = None,
+    commit: bool = False,
+) -> None:
+    """Record a security-relevant event to the append-only audit_logs table."""
+    resolved_actor = actor if actor is not None else g.get("user")
+    actor_id = int(resolved_actor["id"]) if resolved_actor is not None else None
+    resolved_email = (
+        str(resolved_actor["email"])
+        if resolved_actor is not None
+        else (actor_email[:254] if actor_email else None)
+    )
+    actor_role = str(resolved_actor["role"]) if resolved_actor is not None else None
+    resolved_cohort = (
+        str(resolved_actor["cohort"])
+        if resolved_actor is not None
+        else (cohort or current_app.config["PORTAL_COHORT"])
+    )
+    ip_address = (request.remote_addr or "unknown")[:64]
+
+    db = get_db()
+    db.execute(
+        """
+        INSERT INTO audit_logs (
+            event_type, outcome, actor_id, actor_email, actor_role, cohort,
+            target_type, target_id, ip_address, details, created_at
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+        """,
+        (
+            event_type[:64],
+            outcome,
+            actor_id,
+            resolved_email,
+            actor_role,
+            resolved_cohort,
+            target_type,
+            target_id,
+            ip_address,
+            details[:300],
+            utc_now_iso(),
+        ),
+    )
+    if commit:
+        db.commit()
+
+
 def establish_user_session(user: sqlite3.Row) -> None:
-    """Rotate and populate a clean server-signed session after authentication."""
+    """Rotate and populate a clean server-signed session bound to User-Agent."""
     now = int(time.time())
     session.clear()
     session["user_id"] = user["id"]
     session["role"] = user["role"]
     session["session_id"] = secrets.token_urlsafe(16)
+    session["ua_hash"] = _current_ua_hash()
     session["login_at"] = now
     session["last_seen_at"] = now
     session.permanent = True
 
 
 def load_current_user() -> None:
-    """Load the authenticated user and enforce session integrity and idle timeout."""
+    """Load the authenticated user and enforce session integrity, UA binding, and timeouts."""
     user_id = session.get("user_id")
     if user_id is None:
         g.user = None
@@ -126,7 +191,18 @@ def load_current_user() -> None:
 
     now = int(time.time())
     last_seen = session.get("last_seen_at")
+    login_at = session.get("login_at")
     if isinstance(last_seen, (int, float)) and (now - int(last_seen)) > SESSION_IDLE_TIMEOUT_SECONDS:
+        session.clear()
+        g.user = None
+        return
+    if isinstance(login_at, (int, float)) and (now - int(login_at)) > SESSION_ABSOLUTE_TIMEOUT_SECONDS:
+        session.clear()
+        g.user = None
+        return
+
+    stored_ua = session.get("ua_hash")
+    if isinstance(stored_ua, str) and not hmac.compare_digest(stored_ua, _current_ua_hash()):
         session.clear()
         g.user = None
         return
@@ -258,6 +334,21 @@ def validate_login_input(email: str, password: str) -> tuple[str, dict[str, str]
         errors["cred"] = "Entered credential must be between 8 and 128 characters."
 
     return cleaned_email, errors
+
+
+def validate_new_password_strength(candidate: str, current_secret: str) -> str | None:
+    """Enforce password length and character-class complexity for account updates."""
+    if len(candidate) < 8 or len(candidate) > 128:
+        return "New password must be between 8 and 128 characters."
+    if candidate == current_secret:
+        return "New password must differ from your current password."
+    has_upper = any(ch.isupper() for ch in candidate)
+    has_lower = any(ch.islower() for ch in candidate)
+    has_digit = any(ch.isdigit() for ch in candidate)
+    has_symbol = any(not ch.isalnum() for ch in candidate)
+    if not (has_upper and has_lower and has_digit and has_symbol):
+        return "Include uppercase, lowercase, a digit, and a symbol."
+    return None
 
 
 def validate_feedback_input(

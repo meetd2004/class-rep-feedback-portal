@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% block title %}Security Audit Log · RepDesk Admin{% endblock %}
+
+{% block content %}
+<section class="page-head">
+    <div>
+        <span class="eyebrow">{{ g.user.cohort }}</span>
+        <h1>Security Audit Log</h1>
+        <p class="muted">
+            Append-only trail of authentication, access control, attachment validation, and triage actions.
+        </p>
+    </div>
+</section>
+
+<section class="stats-grid" aria-label="Security Audit Summary">
+    <a href="{{ url_for('rep.audit_log') }}" class="stat-card stat-link {{ 'stat-active' if not selected_outcome else '' }}">
+        <span class="stat-label">Logged Events</span>
+        <strong class="stat-value">{{ counts.total }}</strong>
+    </a>
+    <a href="{{ url_for('rep.audit_log', outcome='SUCCESS', event_type=selected_event or None) }}" class="stat-card stat-link {{ 'stat-active' if selected_outcome == 'SUCCESS' else '' }}">
+        <span class="stat-label">Allowed / Completed</span>
+        <strong class="stat-value stat-resolved">{{ counts['SUCCESS'] }}</strong>
+    </a>
+    <a href="{{ url_for('rep.audit_log', outcome='DENIED', event_type=selected_event or None) }}" class="stat-card stat-link {{ 'stat-active' if selected_outcome == 'DENIED' else '' }}">
+        <span class="stat-label">Blocked / Denied</span>
+        <strong class="stat-value stat-denied">{{ counts['DENIED'] }}</strong>
+    </a>
+</section>
+
+<section class="card table-card">
+    <form action="{{ url_for('rep.audit_log') }}" method="get" class="filter-bar">
+        <div class="filter-group">
+            <label for="outcome">Outcome</label>
+            <select id="outcome" name="outcome">
+                <option value="">All Outcomes</option>
+                <option value="SUCCESS" {{ 'selected' if selected_outcome == 'SUCCESS' else '' }}>SUCCESS</option>
+                <option value="DENIED" {{ 'selected' if selected_outcome == 'DENIED' else '' }}>DENIED</option>
+            </select>
+        </div>
+
+        <div class="filter-group">
+            <label for="event_type">Event Type</label>
+            <select id="event_type" name="event_type">
+                <option value="">All Events</option>
+                {% for ev in event_types %}
+                    <option value="{{ ev }}" {{ 'selected' if selected_event == ev else '' }}>{{ ev }}</option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="filter-actions">
+            <button type="submit" class="btn btn-primary btn-sm">Apply</button>
+            <a href="{{ url_for('rep.audit_log') }}" class="btn btn-ghost btn-sm">Reset</a>
+        </div>
+    </form>
+
+    {% if logs %}
+        <div class="table-responsive">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Timestamp (UTC)</th>
+                        <th>Event</th>
+                        <th>Outcome</th>
+                        <th>Actor</th>
+                        <th>Target</th>
+                        <th>Source IP</th>
+                        <th>Details</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for entry in logs %}
+                        <tr>
+                            <td class="muted">{{ entry.created_at }}</td>
+                            <td><code class="audit-event-code">{{ entry.event_type }}</code></td>
+                            <td>
+                                <span class="outcome-pill outcome-{{ entry.outcome | lower }}">
+                                    {{ entry.outcome }}
+                                </span>
+                            </td>
+                            <td>
+                                {% if entry.actor_email %}
+                                    <span>{{ entry.actor_email }}</span>
+                                    {% if entry.actor_role %}
+                                        <span class="muted">({{ entry.actor_role }})</span>
+                                    {% endif %}
+                                {% else %}
+                                    <span class="muted">Anonymous</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if entry.target_type and entry.target_id %}
+                                    <span class="ticket-id-badge">{{ entry.target_type }} #{{ entry.target_id }}</span>
+                                {% elif entry.target_type %}
+                                    <span class="muted">{{ entry.target_type }}</span>
+                                {% else %}
+                                    <span class="muted">&mdash;</span>
+                                {% endif %}
+                            </td>
+                            <td class="muted">{{ entry.ip_address }}</td>
+                            <td class="audit-details-cell">{{ entry.details }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <div class="empty-state">
+            <h2>No matching security events</h2>
+            <p class="muted">No audit entries matched the selected outcome or event filter.</p>
+        </div>
+    {% endif %}
+</section>
+{% endblock %}

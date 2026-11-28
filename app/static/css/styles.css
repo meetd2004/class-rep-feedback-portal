@@ -1916,6 +1916,47 @@ input[type="file"] {
     margin-top: 0.9rem;
 }
 
+.stat-denied {
+    color: var(--danger);
+}
+
+.outcome-pill {
+    display: inline-block;
+    padding: 0.18rem 0.56rem;
+    border-radius: 999px;
+    font-size: 0.74rem;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+}
+
+.outcome-success {
+    background: var(--resolved-bg);
+    color: var(--resolved-fg);
+}
+
+.outcome-denied {
+    background: #fef2f2;
+    color: var(--danger);
+}
+
+.audit-event-code {
+    font-family: Consolas, Monaco, monospace;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: #1e293b;
+    background: #f1f5f9;
+    border: 1px solid var(--border);
+    padding: 0.16rem 0.44rem;
+    border-radius: 5px;
+    white-space: nowrap;
+}
+
+.audit-details-cell {
+    max-width: 340px;
+    color: #334155;
+    font-size: 0.85rem;
+}
+
 @media (max-width: 900px) {
     .admin-shell {
         grid-template-columns: 1fr;

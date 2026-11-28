@@ -47,7 +47,7 @@
 
     <section class="card">
         <h2>Update Password</h2>
-        <p class="muted">Passwords must be at least 8 characters and differ from your current password.</p>
+        <p class="muted">Must be 8–128 characters with uppercase, lowercase, a digit, and a symbol, differing from your current credential.</p>
 
         <form action="{{ url_for('auth.change_password') }}" method="post" class="stack-form admin-form-top" novalidate>
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

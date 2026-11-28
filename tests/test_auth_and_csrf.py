@@ -33,7 +33,12 @@ def test_login_redirects_by_role_and_sets_secure_session_flags(client) -> None:
     assert dash.status_code == 200
     assert dash.headers.get("X-Content-Type-Options") == "nosniff"
     assert dash.headers.get("X-Frame-Options") == "DENY"
-    assert "default-src 'self'" in dash.headers.get("Content-Security-Policy", "")
+    assert dash.headers.get("Cross-Origin-Opener-Policy") == "same-origin"
+    assert dash.headers.get("Cross-Origin-Resource-Policy") == "same-origin"
+    assert "geolocation=()" in dash.headers.get("Permissions-Policy", "")
+    csp = dash.headers.get("Content-Security-Policy", "")
+    assert "default-src 'self'" in csp
+    assert "object-src 'none'" in csp
 
 
 def test_rep_login_redirects_to_rep_dashboard(client) -> None:
@@ -230,3 +235,57 @@ def test_login_data_validation_rejects_malformed_email_and_out_of_bounds_passwor
     )
     assert oversized_pw.status_code == 400
     assert "must be between 8 and 128 characters" in oversized_pw.get_data(as_text=True)
+
+
+def test_session_user_agent_mismatch_invalidates_session(client) -> None:
+    login_as(client, "aoife.brennan@nci-demo.example", "StudentDemo!2026")
+    assert client.get("/student/dashboard").status_code == 200
+
+    # Changing client User-Agent mid-session must invalidate the session immediately.
+    hijacked = client.get(
+        "/student/dashboard",
+        headers={"User-Agent": "HijackedBrowser/9.0"},
+        follow_redirects=False,
+    )
+    assert hijacked.status_code == 302
+    assert hijacked.headers["Location"].endswith("/login")
+
+    # Even the original client session is now cleared.
+    after = client.get("/student/dashboard", follow_redirects=False)
+    assert after.status_code == 302
+    assert after.headers["Location"].endswith("/login")
+
+
+def test_absolute_session_timeout_invalidates_session(client) -> None:
+    login_as(client, "aoife.brennan@nci-demo.example", "StudentDemo!2026")
+    with client.session_transaction() as sess:
+        sess["login_at"] = 1
+
+    resp = client.get("/student/dashboard", follow_redirects=False)
+    assert resp.status_code == 302
+    assert resp.headers["Location"].endswith("/login")
+
+
+def test_password_change_enforces_complexity_requirements(client) -> None:
+    login_as(client, "aoife.brennan@nci-demo.example", "StudentDemo!2026")
+    token = extract_csrf_token(client.get("/account").get_data(as_text=True))
+
+    weak_candidates = [
+        ("onlylowercase1!", "Include uppercase, lowercase, a digit, and a symbol."),
+        ("ONLYUPPERCASE1!", "Include uppercase, lowercase, a digit, and a symbol."),
+        ("NoDigitsHere!@#", "Include uppercase, lowercase, a digit, and a symbol."),
+        ("NoSymbolsHere12", "Include uppercase, lowercase, a digit, and a symbol."),
+        ("StudentDemo!2026", "differ from your current"),
+    ]
+    for candidate, expected_phrase in weak_candidates:
+        res = client.post(
+            "/account/password",
+            data={
+                "csrf_token": token,
+                "current_password": "StudentDemo!2026",
+                "new_password": candidate,
+                "confirm_password": candidate,
+            },
+        )
+        assert res.status_code == 400
+        assert expected_phrase in res.get_data(as_text=True)

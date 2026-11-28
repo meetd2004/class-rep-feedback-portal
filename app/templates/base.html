@@ -79,6 +79,18 @@
                         {% endfor %}
                     </nav>
                 </div>
+
+                <div class="admin-nav-section">
+                    <span class="admin-nav-heading">Security</span>
+                    <nav class="admin-nav">
+                        <a
+                            href="{{ url_for('rep.audit_log') }}"
+                            class="admin-nav-link {{ 'active' if request.endpoint == 'rep.audit_log' else '' }}"
+                        >
+                            <span>Security Audit Log</span>
+                        </a>
+                    </nav>
+                </div>
             </div>
 
             <div class="admin-sidebar-footer">

@@ -24,6 +24,7 @@ from app.db import get_db, utc_now_iso
 from app.routes import render_feedback_detail
 from app.security import (
     get_authorized_feedback,
+    log_security_event,
     login_required,
     persist_attachments,
     remove_stored_attachment_files,
@@ -240,6 +241,14 @@ def create_feedback() -> object:
         )
         if upload_error is not None:
             errors["attachments"] = upload_error
+            log_security_event(
+                "ATTACHMENT_REJECTED",
+                "DENIED",
+                upload_error,
+                actor=g.user,
+                target_type="attachment",
+                commit=True,
+            )
 
         if not errors:
             now = utc_now_iso()
@@ -263,6 +272,14 @@ def create_feedback() -> object:
             )
             new_id = int(cursor.lastrowid)
             persist_attachments(db, new_id, g.user["id"], prepared_files, now)
+            log_security_event(
+                "FEEDBACK_CREATED",
+                "SUCCESS",
+                f"Submitted ticket in {form_data['category']} with {len(prepared_files)} attachment(s).",
+                actor=g.user,
+                target_type="feedback",
+                target_id=new_id,
+            )
             db.commit()
 
             if is_fetch:
@@ -384,6 +401,15 @@ def edit_feedback(feedback_id: int) -> object:
         )
         if upload_error is not None:
             errors["attachments"] = upload_error
+            log_security_event(
+                "ATTACHMENT_REJECTED",
+                "DENIED",
+                upload_error,
+                actor=g.user,
+                target_type="feedback",
+                target_id=feedback_id,
+                commit=True,
+            )
 
         if not errors:
             now = utc_now_iso()
@@ -416,6 +442,14 @@ def edit_feedback(feedback_id: int) -> object:
                     removed_files.append(str(att["stored_filename"]))
 
             persist_attachments(db, feedback_id, g.user["id"], prepared_files, now)
+            log_security_event(
+                "FEEDBACK_UPDATED",
+                "SUCCESS",
+                f"Edited ticket #{feedback_id}.",
+                actor=g.user,
+                target_type="feedback",
+                target_id=feedback_id,
+            )
             db.commit()
             remove_stored_attachment_files(removed_files)
             flash("Feedback updated successfully.", "success")
@@ -451,6 +485,14 @@ def delete_feedback(feedback_id: int) -> object:
     if cursor.rowcount == 0:
         db.rollback()
         abort(403)
+    log_security_event(
+        "FEEDBACK_DELETED",
+        "SUCCESS",
+        f"Deleted draft ticket #{feedback_id}.",
+        actor=g.user,
+        target_type="feedback",
+        target_id=feedback_id,
+    )
     db.commit()
     remove_stored_attachment_files(stored_names)
     flash("Feedback submission deleted.", "info")

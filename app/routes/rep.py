@@ -11,6 +11,7 @@ from app.db import get_db, utc_now_iso
 from app.routes import render_feedback_detail
 from app.security import (
     get_authorized_feedback,
+    log_security_event,
     role_required,
     validate_response_input,
     validate_status_transition,
@@ -260,6 +261,14 @@ def add_response(feedback_id: int) -> object:
     if cursor.rowcount == 0:
         db.rollback()
         abort(403)
+    log_security_event(
+        "REP_RESPONSE_POSTED",
+        "SUCCESS",
+        f"Published rep response on ticket #{feedback_id} ({feedback['status']} -> {new_status}).",
+        actor=g.user,
+        target_type="feedback",
+        target_id=feedback_id,
+    )
     db.commit()
 
     if new_status != feedback["status"]:
@@ -293,9 +302,81 @@ def update_status(feedback_id: int) -> object:
     if cursor.rowcount == 0:
         db.rollback()
         abort(409)
+    log_security_event(
+        "REP_STATUS_CHANGED",
+        "SUCCESS",
+        f"Updated ticket #{feedback_id} status from {feedback['status']} to {target_status}.",
+        actor=g.user,
+        target_type="feedback",
+        target_id=feedback_id,
+    )
     db.commit()
 
     flash(f"Submission status updated to {target_status}.", "success")
     if request.form.get("next") == "dashboard":
         return redirect(url_for("rep.dashboard"))
     return redirect(url_for("rep.view_feedback", feedback_id=feedback_id))
+
+
+@rep_bp.route("/audit-log")
+@role_required("rep")
+def audit_log() -> str:
+    """View append-only security and triage audit events scoped to the rep's cohort."""
+    selected_outcome = request.args.get("outcome", "").strip().upper()
+    if selected_outcome not in {"SUCCESS", "DENIED"}:
+        selected_outcome = ""
+
+    selected_event = request.args.get("event_type", "").strip().upper()[:40]
+    if selected_event and not selected_event.replace("_", "").isalnum():
+        selected_event = ""
+
+    db = get_db()
+    logs = db.execute(
+        """
+        SELECT id, event_type, outcome, actor_email, actor_role, cohort,
+               target_type, target_id, ip_address, details, created_at
+        FROM audit_logs
+        WHERE (cohort = ? OR cohort IS NULL)
+          AND (? = '' OR outcome = ?)
+          AND (? = '' OR event_type = ?)
+        ORDER BY id DESC
+        LIMIT 150;
+        """,
+        (g.user["cohort"], selected_outcome, selected_outcome, selected_event, selected_event),
+    ).fetchall()
+
+    event_types = [
+        str(row["event_type"])
+        for row in db.execute(
+            """
+            SELECT DISTINCT event_type
+            FROM audit_logs
+            WHERE cohort = ? OR cohort IS NULL
+            ORDER BY event_type ASC;
+            """,
+            (g.user["cohort"],),
+        ).fetchall()
+    ]
+
+    summary_rows = db.execute(
+        """
+        SELECT outcome, COUNT(*) AS cnt
+        FROM audit_logs
+        WHERE cohort = ? OR cohort IS NULL
+        GROUP BY outcome;
+        """,
+        (g.user["cohort"],),
+    ).fetchall()
+    counts = {"total": 0, "SUCCESS": 0, "DENIED": 0}
+    for row in summary_rows:
+        counts[str(row["outcome"])] = int(row["cnt"])
+        counts["total"] += int(row["cnt"])
+
+    return render_template(
+        "rep_audit_log.html",
+        logs=logs,
+        counts=counts,
+        event_types=event_types,
+        selected_outcome=selected_outcome,
+        selected_event=selected_event,
+    )
