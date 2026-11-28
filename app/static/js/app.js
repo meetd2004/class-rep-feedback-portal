@@ -471,6 +471,134 @@ document.addEventListener("DOMContentLoaded", () => {
         });
     }
 
+    // 7.6 Auth Mode Switcher (Sign In <-> Create Account) & Registration Validation
+    const authTabs = document.querySelectorAll("[data-auth-tab]");
+    const switchAuthButtons = document.querySelectorAll("[data-switch-auth]");
+    const loginPanel = document.getElementById("auth-panel-login");
+    const registerPanel = document.getElementById("auth-panel-register");
+
+    const setAuthTab = (tabName) => {
+        if (!loginPanel || !registerPanel) {
+            return;
+        }
+        const isRegister = tabName === "register";
+        loginPanel.hidden = isRegister;
+        registerPanel.hidden = !isRegister;
+        authTabs.forEach((btn) => {
+            const active = btn.getAttribute("data-auth-tab") === tabName;
+            btn.classList.toggle("active", active);
+            btn.setAttribute("aria-selected", active ? "true" : "false");
+        });
+    };
+
+    authTabs.forEach((btn) => {
+        btn.addEventListener("click", () => {
+            setAuthTab(btn.getAttribute("data-auth-tab") || "login");
+        });
+    });
+
+    switchAuthButtons.forEach((btn) => {
+        btn.addEventListener("click", () => {
+            setAuthTab(btn.getAttribute("data-switch-auth") || "login");
+        });
+    });
+
+    const regForm = document.getElementById("register-form");
+    if (regForm) {
+        const regName = document.getElementById("reg_full_name");
+        const regEmail = document.getElementById("reg_email");
+        const regPw = document.getElementById("reg_password");
+        const regConfirm = document.getElementById("reg_confirm_password");
+        const errName = document.getElementById("reg-name-error");
+        const errEmail = document.getElementById("reg-email-error");
+        const errCohort = document.getElementById("reg-cohort-error");
+        const errPw = document.getElementById("reg-password-error");
+        const errConfirm = document.getElementById("reg-confirm-error");
+
+        const clearFieldErr = (inputEl, errEl) => {
+            if (errEl) {
+                errEl.hidden = true;
+                errEl.textContent = "";
+            }
+            if (inputEl) {
+                inputEl.classList.remove("input-error");
+                inputEl.setAttribute("aria-invalid", "false");
+            }
+        };
+
+        const setFieldErr = (inputEl, errEl, msg) => {
+            if (errEl) {
+                errEl.textContent = msg;
+                errEl.hidden = false;
+            }
+            if (inputEl) {
+                inputEl.classList.add("input-error");
+                inputEl.setAttribute("aria-invalid", "true");
+            }
+        };
+
+        const validateRegForm = () => {
+            let valid = true;
+            clearFieldErr(regName, errName);
+            clearFieldErr(regEmail, errEmail);
+            clearFieldErr(null, errCohort);
+            clearFieldErr(regPw, errPw);
+            clearFieldErr(regConfirm, errConfirm);
+
+            const nameVal = regName ? regName.value.trim() : "";
+            const letterCount = (nameVal.match(/[A-Za-z]/g) || []).length;
+            if (nameVal.length < 2 || nameVal.length > 80 || letterCount < 2 || /[<>{}]/.test(nameVal)) {
+                setFieldErr(regName, errName, "Full name must be 2 to 80 letters without angle brackets.");
+                valid = false;
+            }
+
+            const emailVal = regEmail ? regEmail.value.trim() : "";
+            if (!emailVal) {
+                setFieldErr(regEmail, errEmail, "Email address is required.");
+                valid = false;
+            } else if (emailVal.length > 254 || !emailRegex.test(emailVal)) {
+                setFieldErr(regEmail, errEmail, "Enter a valid email address (for example, name@example.com).");
+                valid = false;
+            }
+
+            const chosenCohort = regForm.querySelector('input[name="cohort"]:checked');
+            if (!chosenCohort) {
+                setFieldErr(null, errCohort, "Please select Group A or Group B for MSc Cybersecurity.");
+                valid = false;
+            }
+
+            const pwVal = regPw ? regPw.value : "";
+            const hasComplexity =
+                pwVal.length >= 8 &&
+                pwVal.length <= 128 &&
+                /[A-Z]/.test(pwVal) &&
+                /[a-z]/.test(pwVal) &&
+                /[0-9]/.test(pwVal) &&
+                /[^A-Za-z0-9]/.test(pwVal);
+            if (pwVal.length < 8 || pwVal.length > 128) {
+                setFieldErr(regPw, errPw, "Must be between 8 and 128 characters.");
+                valid = false;
+            } else if (!hasComplexity) {
+                setFieldErr(regPw, errPw, "Include uppercase, lowercase, a digit, and a symbol.");
+                valid = false;
+            }
+
+            const confirmVal = regConfirm ? regConfirm.value : "";
+            if (confirmVal !== pwVal) {
+                setFieldErr(regConfirm, errConfirm, "Credential confirmation does not match.");
+                valid = false;
+            }
+
+            return valid;
+        };
+
+        regForm.addEventListener("submit", (event) => {
+            if (!validateRegForm()) {
+                event.preventDefault();
+            }
+        });
+    }
+
     // 8. Textarea live character counter
     document.querySelectorAll("textarea[data-char-count]").forEach((textarea) => {
         const counterId = textarea.getAttribute("data-char-count");

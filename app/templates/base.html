@@ -166,7 +166,7 @@
                 </span>
                 <span class="brand-text">
                     <strong>RepDesk</strong>
-                    <small>{{ 'Student Feedback Portal · Group B' if g.user else 'Class Rep Feedback Portal · Group B' }}</small>
+                    <small>{{ ('Student Feedback Portal · ' ~ g.user.cohort) if g.user else 'Class Rep Feedback Portal · MSc Cybersecurity' }}</small>
                 </span>
             </a>
 
@@ -227,7 +227,7 @@
 
     <footer class="site-footer">
         <div class="container footer-inner">
-            <span>RepDesk · MSc Cybersecurity Group B</span>
+            <span>RepDesk · {{ g.user.cohort if g.user else 'MSc Cybersecurity · Group A & Group B' }}</span>
             <span>Confidential Student &amp; Class Representative Portal</span>
         </div>
     </footer>

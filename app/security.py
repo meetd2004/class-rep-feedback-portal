@@ -336,12 +336,10 @@ def validate_login_input(email: str, password: str) -> tuple[str, dict[str, str]
     return cleaned_email, errors
 
 
-def validate_new_password_strength(candidate: str, current_secret: str) -> str | None:
-    """Enforce password length and character-class complexity for account updates."""
+def _check_credential_complexity(candidate: str) -> str | None:
+    """Validate length and character-class complexity for user credentials."""
     if len(candidate) < 8 or len(candidate) > 128:
-        return "New password must be between 8 and 128 characters."
-    if candidate == current_secret:
-        return "New password must differ from your current password."
+        return "Must be between 8 and 128 characters."
     has_upper = any(ch.isupper() for ch in candidate)
     has_lower = any(ch.islower() for ch in candidate)
     has_digit = any(ch.isdigit() for ch in candidate)
@@ -349,6 +347,63 @@ def validate_new_password_strength(candidate: str, current_secret: str) -> str |
     if not (has_upper and has_lower and has_digit and has_symbol):
         return "Include uppercase, lowercase, a digit, and a symbol."
     return None
+
+
+def validate_new_password_strength(candidate: str, current_secret: str) -> str | None:
+    """Enforce password length and character-class complexity for account updates."""
+    if len(candidate) < 8 or len(candidate) > 128:
+        return "New password must be between 8 and 128 characters."
+    if candidate == current_secret:
+        return "New password must differ from your current password."
+    return _check_credential_complexity(candidate)
+
+
+def validate_registration_input(
+    full_name: str,
+    email: str,
+    cohort: str,
+    secret: str,
+    confirm_secret: str,
+    allowed_cohorts: tuple[str, ...],
+) -> tuple[dict[str, str], dict[str, str]]:
+    """Validate and normalize student account registration fields."""
+    cleaned_name = " ".join(_normalize_text(full_name).split())
+    cleaned_email = email.replace("\x00", "").strip().lower()
+    cleaned_cohort = cohort.replace("\x00", "").strip()
+    cleaned_secret = secret.replace("\x00", "")
+    cleaned_confirm = confirm_secret.replace("\x00", "")
+
+    cleaned = {
+        "full_name": cleaned_name,
+        "email": cleaned_email,
+        "cohort": cleaned_cohort,
+    }
+    errors: dict[str, str] = {}
+
+    if (
+        len(cleaned_name) < 2
+        or len(cleaned_name) > 80
+        or sum(1 for ch in cleaned_name if ch.isalpha()) < 2
+        or any(ch in cleaned_name for ch in ("<", ">", "{", "}"))
+    ):
+        errors["full_name"] = "Full name must be 2 to 80 letters without angle brackets."
+
+    if not cleaned_email:
+        errors["email"] = "Email address is required."
+    elif len(cleaned_email) > 254 or not EMAIL_PATTERN.match(cleaned_email):
+        errors["email"] = "Enter a valid email address (for example, name@example.com)."
+
+    if cleaned_cohort not in allowed_cohorts:
+        errors["cohort"] = "Please select Group A or Group B for MSc Cybersecurity."
+
+    complexity_err = _check_credential_complexity(cleaned_secret)
+    if complexity_err is not None:
+        errors["cred"] = complexity_err
+
+    if cleaned_confirm != cleaned_secret:
+        errors["confirm"] = "Credential confirmation does not match."
+
+    return cleaned, errors
 
 
 def validate_feedback_input(

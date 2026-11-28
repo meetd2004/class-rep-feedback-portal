@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import sqlite3
+
 from flask import Blueprint, current_app, flash, g, redirect, render_template, request, session, url_for
 
-from app.db import get_db
+from app.db import get_db, utc_now_iso
 from app.security import (
     authenticate_user,
     clear_failed_logins,
@@ -16,6 +18,7 @@ from app.security import (
     record_failed_login,
     validate_login_input,
     validate_new_password_strength,
+    validate_registration_input,
     verify_password,
 )
 
@@ -35,6 +38,35 @@ def index() -> object:
     if g.get("user") is not None:
         return redirect(_dashboard_for_role(g.user["role"]))
     return redirect(url_for("auth.login"))
+
+
+def _render_auth_page(
+    *,
+    active_tab: str = "login",
+    email_value: str = "",
+    error_message: str | None = None,
+    field_errors: dict[str, str] | None = None,
+    reg_data: dict[str, str] | None = None,
+    reg_error_message: str | None = None,
+    reg_errors: dict[str, str] | None = None,
+    status_code: int = 200,
+) -> tuple[str, int]:
+    """Render the landing/auth page supporting both Sign In and Create Account views."""
+    return (
+        render_template(
+            "login.html",
+            active_tab=active_tab,
+            email_value=email_value,
+            error_message=error_message,
+            field_errors=field_errors or {},
+            reg_data=reg_data or {"full_name": "", "email": "", "cohort": ""},
+            reg_error_message=reg_error_message,
+            reg_errors=reg_errors or {},
+            cohort=current_app.config["PORTAL_COHORT"],
+            allowed_cohorts=current_app.config["ALLOWED_COHORTS"],
+        ),
+        status_code,
+    )
 
 
 @auth_bp.route("/login", methods=["GET", "POST"])
@@ -94,15 +126,103 @@ def login() -> object:
                 flash(f"Welcome back, {user['full_name']}.", "success")
                 return redirect(_dashboard_for_role(user["role"]))
 
-    return (
-        render_template(
-            "login.html",
-            email_value=email_value,
-            error_message=error_message,
-            field_errors=field_errors,
-            cohort=current_app.config["PORTAL_COHORT"],
-        ),
-        status_code,
+    return _render_auth_page(
+        active_tab="login",
+        email_value=email_value,
+        error_message=error_message,
+        field_errors=field_errors,
+        status_code=status_code,
+    )
+
+
+@auth_bp.route("/register", methods=["GET", "POST"])
+def register() -> object:
+    """Create a new student account assigned strictly to MSc Cybersecurity Group A or B."""
+    if g.get("user") is not None:
+        return redirect(_dashboard_for_role(g.user["role"]))
+
+    reg_data = {"full_name": "", "email": "", "cohort": ""}
+    reg_errors: dict[str, str] = {}
+    reg_error_message: str | None = None
+    status_code = 200
+
+    if request.method == "POST":
+        allowed_cohorts = current_app.config["ALLOWED_COHORTS"]
+        reg_data, reg_errors = validate_registration_input(
+            request.form.get("full_name", ""),
+            request.form.get("email", ""),
+            request.form.get("cohort", ""),
+            request.form.get("password", ""),
+            request.form.get("confirm_password", ""),
+            allowed_cohorts,
+        )
+
+        if reg_errors:
+            reg_error_message = "Please fix the validation errors below before creating your account."
+            status_code = 400
+        else:
+            db = get_db()
+            existing = db.execute(
+                "SELECT id FROM users WHERE lower(email) = ?;",
+                (reg_data["email"],),
+            ).fetchone()
+            if existing is not None:
+                reg_errors["email"] = "An account with this email already exists. Try signing in instead."
+                reg_error_message = "Unable to create account with the provided email address."
+                status_code = 409
+                log_security_event(
+                    "REGISTER_FAILED",
+                    "DENIED",
+                    "Registration rejected because email is already registered.",
+                    actor_email=reg_data["email"],
+                    cohort=reg_data["cohort"],
+                    commit=True,
+                )
+            else:
+                now = utc_now_iso()
+                pw_hash = hash_password(request.form.get("password", ""))
+                try:
+                    # Self-registered users are always assigned the 'student' role server-side.
+                    cursor = db.execute(
+                        """
+                        INSERT INTO users (email, full_name, password_hash, role, cohort, created_at)
+                        VALUES (?, ?, ?, 'student', ?, ?);
+                        """,
+                        (reg_data["email"], reg_data["full_name"], pw_hash, reg_data["cohort"], now),
+                    )
+                    new_user_id = int(cursor.lastrowid)
+                    new_user = db.execute(
+                        "SELECT id, email, full_name, role, cohort FROM users WHERE id = ?;",
+                        (new_user_id,),
+                    ).fetchone()
+                    log_security_event(
+                        "ACCOUNT_CREATED",
+                        "SUCCESS",
+                        f"Student account registered for {reg_data['cohort']}.",
+                        actor=new_user,
+                        target_type="user",
+                        target_id=new_user_id,
+                    )
+                    db.commit()
+                except sqlite3.IntegrityError:
+                    db.rollback()
+                    reg_errors["email"] = "An account with this email already exists. Try signing in instead."
+                    reg_error_message = "Unable to create account with the provided email address."
+                    status_code = 409
+                else:
+                    establish_user_session(new_user)
+                    flash(
+                        f"Account created for {new_user['full_name']} ({new_user['cohort']}). Welcome to RepDesk!",
+                        "success",
+                    )
+                    return redirect(url_for("student.dashboard"))
+
+    return _render_auth_page(
+        active_tab="register",
+        reg_data=reg_data,
+        reg_error_message=reg_error_message,
+        reg_errors=reg_errors,
+        status_code=status_code,
     )
 
 

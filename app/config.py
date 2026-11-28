@@ -67,6 +67,10 @@ class Config:
 
     # Domain Constants
     ALLOWED_ROLES: tuple[str, ...] = ("student", "rep")
+    ALLOWED_COHORTS: tuple[str, ...] = (
+        "MSc Cybersecurity Group A",
+        "MSc Cybersecurity Group B",
+    )
     ALLOWED_CATEGORIES: tuple[str, ...] = (
         "Lectures",
         "Assessments",
