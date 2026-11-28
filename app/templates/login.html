@@ -2,7 +2,7 @@
 {% block title %}RepDesk · Class Rep Feedback Portal{% endblock %}
 
 {% block hero %}
-{% if not error_message and not reg_error_message and active_tab != 'register' %}
+{% if not error_message and not reg_error_message and active_tab != 'register' and not session.get('_flashes') %}
 <div
     id="intro-splash"
     class="splash-overlay"

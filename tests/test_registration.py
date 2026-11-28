@@ -15,7 +15,7 @@ def test_student_can_register_with_group_a_or_group_b_and_stays_cohort_isolated(
     assert "MSc Cybersecurity Group B" in html
     token = extract_csrf_token(html)
 
-    # Register a new Group A student
+    # Register a new Group A student (creates account and redirects to /login for sign-in)
     reg_resp = client.post(
         "/register",
         data={
@@ -29,7 +29,22 @@ def test_student_can_register_with_group_a_or_group_b_and_stays_cohort_isolated(
         follow_redirects=False,
     )
     assert reg_resp.status_code == 302
-    assert reg_resp.headers["Location"].endswith("/student/dashboard")
+    assert reg_resp.headers["Location"].endswith("/login")
+
+    # User must still sign in explicitly (not auto-authenticated during registration)
+    unauth_dash = client.get("/student/dashboard", follow_redirects=False)
+    assert unauth_dash.status_code == 302
+    assert unauth_dash.headers["Location"].endswith("/login")
+
+    # Unregistered email cannot log in
+    unknown_login = login_as(client, "unregistered.person@nci-demo.example", "CyberSecure!2026")
+    assert unknown_login.status_code == 200
+    assert "Invalid email or password." in unknown_login.get_data(as_text=True)
+
+    # Sign in with the newly registered account
+    signin = login_as(client, "jordan.patel@nci-demo.example", "CyberSecure!2026")
+    assert signin.status_code == 302
+    assert signin.headers["Location"].endswith("/student/dashboard")
 
     # Verify newly signed-in user sees Group A cohort and cannot access Group B tickets
     dash = client.get("/student/dashboard")
@@ -57,9 +72,12 @@ def test_student_can_register_with_group_a_or_group_b_and_stays_cohort_isolated(
     assert user_row["cohort"] == "MSc Cybersecurity Group A"
     assert user_row["password_hash"].startswith("$argon2id$")
 
-    # Log out and sign back in with the newly registered account
+    # Log out returns to /login and re-login works cleanly
     logout_token = extract_csrf_token(dash_html)
-    client.post("/logout", data={"csrf_token": logout_token})
+    logout_resp = client.post("/logout", data={"csrf_token": logout_token}, follow_redirects=False)
+    assert logout_resp.status_code == 302
+    assert logout_resp.headers["Location"].endswith("/login")
+
     relogin = login_as(client, "jordan.patel@nci-demo.example", "CyberSecure!2026")
     assert relogin.status_code == 302
     assert relogin.headers["Location"].endswith("/student/dashboard")
@@ -118,5 +136,9 @@ def test_registration_ignores_spoofed_role_and_validates_fields(app, client) -> 
         follow_redirects=False,
     )
     assert spoof.status_code == 302
-    assert spoof.headers["Location"].endswith("/student/dashboard")
+    assert spoof.headers["Location"].endswith("/login")
+
+    spoof_signin = login_as(client, "role.test@nci-demo.example", "CyberSecure!2026")
+    assert spoof_signin.status_code == 302
+    assert spoof_signin.headers["Location"].endswith("/student/dashboard")
     assert client.get("/rep/dashboard").status_code == 403

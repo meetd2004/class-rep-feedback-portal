@@ -210,12 +210,11 @@ def register() -> object:
                     reg_error_message = "Unable to create account with the provided email address."
                     status_code = 409
                 else:
-                    establish_user_session(new_user)
                     flash(
-                        f"Account created for {new_user['full_name']} ({new_user['cohort']}). Welcome to RepDesk!",
+                        f"Account created for {new_user['full_name']} ({new_user['cohort']}). Please sign in with your registered email and password.",
                         "success",
                     )
-                    return redirect(url_for("student.dashboard"))
+                    return redirect(url_for("auth.login"))
 
     return _render_auth_page(
         active_tab="register",
