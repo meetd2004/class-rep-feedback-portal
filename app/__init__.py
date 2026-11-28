@@ -8,7 +8,7 @@ from flask import Flask, Response, flash, g, jsonify, redirect, render_template,
 from flask_wtf.csrf import CSRFError, CSRFProtect
 
 from app.config import Config
-from app.db import close_db, init_db_and_seed, reset_and_seed_db
+from app.db import close_db, ensure_group_a_rep_seeded, init_db_and_seed, reset_and_seed_db
 from app.security import hash_password, load_current_user, log_security_event
 
 csrf = CSRFProtect()
@@ -176,5 +176,6 @@ def create_app(test_config: dict[str, Any] | type[Config] | None = None) -> Flas
 
     if not app.config.get("TESTING", False):
         init_db_and_seed(app, hash_password)
+        ensure_group_a_rep_seeded(app.config["DATABASE_PATH"], hash_password)
 
     return app
