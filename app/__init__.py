@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from flask import Flask, Response, g, jsonify, render_template, request
+from flask import Flask, Response, flash, g, jsonify, redirect, render_template, request, session, url_for
 from flask_wtf.csrf import CSRFError, CSRFProtect
 
 from app.config import Config
@@ -69,13 +69,16 @@ def create_app(test_config: dict[str, Any] | type[Config] | None = None) -> Flas
         return response
 
     @app.errorhandler(CSRFError)
-    def handle_csrf_error(_error: CSRFError) -> tuple[str, int]:
+    def handle_csrf_error(_error: CSRFError) -> object:
         log_security_event(
             "CSRF_FAILURE",
             "DENIED",
             f"CSRF token check failed on {request.method} {request.path}",
             commit=True,
         )
+        if request.path == "/logout" and session.get("user_id") is None:
+            flash("Your session had already ended. Please sign in again.", "info")
+            return redirect(url_for("auth.login"))
         return (
             render_template(
                 "error.html",

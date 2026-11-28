@@ -9,10 +9,30 @@ from pathlib import Path
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 
+def _load_or_create_instance_key() -> str:
+    """Return SECRET_KEY from env or persist a single random instance key across local restarts."""
+    env_val = os.environ.get("SECRET_KEY")
+    if env_val:
+        return env_val
+
+    key_file = BASE_DIR / "instance" / ".secret_key"
+    try:
+        if key_file.is_file():
+            existing = key_file.read_text(encoding="utf-8").strip()
+            if len(existing) >= 32:
+                return existing
+        key_file.parent.mkdir(parents=True, exist_ok=True)
+        generated = secrets.token_hex(32)
+        key_file.write_text(generated, encoding="utf-8")
+        return generated
+    except OSError:
+        return secrets.token_hex(32)
+
+
 class Config:
     """Base configuration with secure session and cookie defaults."""
 
-    SECRET_KEY: str = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
+    SECRET_KEY: str = _load_or_create_instance_key()
     PORTAL_COHORT: str = os.environ.get("PORTAL_COHORT", "MSc Cybersecurity Group B")
     DATABASE_PATH: str = os.environ.get(
         "DATABASE_PATH", str(BASE_DIR / "instance" / "feedback_portal.db")

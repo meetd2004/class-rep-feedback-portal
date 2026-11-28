@@ -650,6 +650,10 @@ document.addEventListener("DOMContentLoaded", () => {
                     headers: { Accept: "application/json" },
                     cache: "no-store",
                 });
+                if (response.redirected && response.url && response.url.includes("/login")) {
+                    window.location.assign("/login");
+                    return;
+                }
                 if (!response.ok) {
                     return;
                 }
@@ -936,6 +940,10 @@ document.addEventListener("DOMContentLoaded", () => {
                     headers: { Accept: "application/json" },
                     cache: "no-store",
                 });
+                if (resp.redirected && resp.url && resp.url.includes("/login")) {
+                    window.location.assign("/login");
+                    return;
+                }
                 if (!resp.ok) {
                     return;
                 }
@@ -1173,6 +1181,10 @@ document.addEventListener("DOMContentLoaded", () => {
                     headers: { Accept: "application/json" },
                     cache: "no-store",
                 });
+                if (resp.redirected && resp.url && resp.url.includes("/login")) {
+                    window.location.assign("/login");
+                    return;
+                }
                 if (!resp.ok) {
                     return;
                 }

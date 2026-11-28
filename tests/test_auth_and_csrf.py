@@ -110,6 +110,11 @@ def test_logout_clears_session(client) -> None:
     assert after_logout.status_code == 302
     assert after_logout.headers["Location"].endswith("/login")
 
+    # Stale-tab POST /logout when already signed out redirects smoothly back to /login
+    stale_logout = client.post("/logout", follow_redirects=False)
+    assert stale_logout.status_code == 302
+    assert stale_logout.headers["Location"].endswith("/login")
+
 
 def test_authenticated_users_redirect_from_root_and_login_by_role(client) -> None:
     login_as(client, "aoife.brennan@nci-demo.example", "StudentDemo!2026")
