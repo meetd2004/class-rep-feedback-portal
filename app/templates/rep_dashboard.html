@@ -4,10 +4,10 @@
 {% block content %}
 <section class="page-head">
     <div>
-        <span class="eyebrow">{{ g.user.cohort }}</span>
+        <span class="eyebrow">MSc Cybersecurity · Group A &amp; Group B</span>
         <h1>Feedback Queue</h1>
         <p class="muted">
-            Review incoming student tickets, triage by topic or status, and publish official responses.
+            Review incoming student tickets across Group A and Group B, triage by group or topic, and publish official responses.
         </p>
     </div>
 </section>
@@ -34,6 +34,7 @@
 <section
     class="card table-card"
     id="rep-queue-card"
+    data-active-cohort="{{ selected_cohort }}"
     data-active-category="{{ selected_category }}"
     data-active-status="{{ selected_status }}"
     data-active-query="{{ search_query }}"
@@ -50,6 +51,18 @@
                 value="{{ search_query }}"
                 placeholder="Search title, details, or student..."
             >
+        </div>
+
+        <div class="filter-group">
+            <label for="cohort">Group</label>
+            <select id="cohort" name="cohort">
+                <option value="">All Groups</option>
+                {% for coh in cohorts %}
+                    <option value="{{ coh }}" {{ 'selected' if selected_cohort == coh else '' }}>
+                        {{ 'Group A' if coh.endswith('Group A') else 'Group B' }}
+                    </option>
+                {% endfor %}
+            </select>
         </div>
 
         <div class="filter-group">
@@ -74,13 +87,13 @@
 
         <div class="filter-actions">
             <button type="submit" class="btn btn-primary">Apply</button>
-            {% if selected_category or selected_status or search_query %}
+            {% if selected_cohort or selected_category or selected_status or search_query %}
                 <a href="{{ url_for('rep.dashboard') }}" class="btn btn-secondary">Clear</a>
             {% endif %}
         </div>
     </form>
 
-    {% if selected_category or selected_status or search_query %}
+    {% if selected_cohort or selected_category or selected_status or search_query %}
         <div class="filter-summary">
             <span class="muted">Showing <strong id="rep-filtered-count">{{ submissions|length }}</strong> of <span data-stat-count="total">{{ counts.total }}</span> cohort submissions</span>
         </div>
@@ -112,7 +125,10 @@
                             <span class="attachment-pill">{{ item.attachment_count }} file{{ 's' if item.attachment_count != 1 else '' }}</span>
                         {% endif %}
                     </td>
-                    <td>{{ item.author_name }}</td>
+                    <td>
+                        <span>{{ item.author_name }}</span>
+                        <span class="cohort-tag">{{ 'Group A' if item.cohort and item.cohort.endswith('Group A') else 'Group B' }}</span>
+                    </td>
                     <td><span class="badge-category">{{ item.category }}</span></td>
                     <td>
                         <span class="status-pill status-{{ item.status|lower|replace(' ', '-') }}">
@@ -141,13 +157,13 @@
     <div class="empty-state" id="rep-queue-empty" {% if submissions %}hidden{% endif %}>
         <h2>No submissions match your filters</h2>
         <p class="muted">
-            {% if selected_category or selected_status or search_query %}
-                Adjust or reset the active search, category, and status filters.
+            {% if selected_cohort or selected_category or selected_status or search_query %}
+                Adjust or reset the active search, group, category, and status filters.
             {% else %}
-                There are currently no submissions for {{ g.user.cohort }}.
+                There are currently no submissions across Group A or Group B.
             {% endif %}
         </p>
-        {% if selected_category or selected_status or search_query %}
+        {% if selected_cohort or selected_category or selected_status or search_query %}
             <a href="{{ url_for('rep.dashboard') }}" class="btn btn-secondary">Reset Filters</a>
         {% endif %}
     </div>

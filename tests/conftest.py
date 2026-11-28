@@ -52,18 +52,18 @@ def app(tmp_path: Path) -> Flask:
     )
     init_db_and_seed(test_app, hash_password)
 
-    # Add an out-of-cohort Group A rep to verify cohort isolation boundaries.
+    # Add a Group A student to verify student cohort isolation and combined admin triage.
     conn = connect_sqlite(db_file)
     try:
         conn.execute(
             """
             INSERT INTO users (email, full_name, password_hash, role, cohort, created_at)
-            VALUES (?, ?, ?, 'rep', ?, ?);
+            VALUES (?, ?, ?, 'student', ?, ?);
             """,
             (
-                "groupa.rep@nci-demo.example",
+                "groupa.student@nci-demo.example",
                 "Declan Murphy",
-                hash_password("RepDemo!2026"),
+                hash_password("StudentDemo!2026"),
                 "MSc Cybersecurity Group A",
                 utc_now_iso(),
             ),

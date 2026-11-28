@@ -108,7 +108,7 @@ def seed_demo_data(database_path: str | Path, hash_password_fn: Any) -> bool:
                 "Niamh Gallagher",
                 hash_password_fn("RepDemo!2026"),
                 "rep",
-                cohort,
+                "MSc Cybersecurity",
                 now,
             ),
         ]
@@ -243,33 +243,6 @@ def init_db_and_seed(app: Flask, hash_password_fn: Any) -> None:
     db_path = app.config["DATABASE_PATH"]
     run_migrations(db_path)
     seed_demo_data(db_path, hash_password_fn)
-
-
-def ensure_group_a_rep_seeded(database_path: str | Path, hash_password_fn: Any) -> None:
-    """Ensure the Group A class representative account exists in non-test databases."""
-    conn = connect_sqlite(database_path)
-    try:
-        exists = conn.execute(
-            "SELECT 1 FROM users WHERE lower(email) = ?;",
-            ("groupa.rep@nci-demo.example",),
-        ).fetchone()
-        if exists is None:
-            conn.execute(
-                """
-                INSERT INTO users (email, full_name, password_hash, role, cohort, created_at)
-                VALUES (?, ?, ?, 'rep', ?, ?);
-                """,
-                (
-                    "groupa.rep@nci-demo.example",
-                    "Declan Murphy",
-                    hash_password_fn("RepDemo!2026"),
-                    "MSc Cybersecurity Group A",
-                    utc_now_iso(),
-                ),
-            )
-            conn.commit()
-    finally:
-        conn.close()
 
 
 def reset_and_seed_db(database_path: str | Path, hash_password_fn: Any) -> list[str]:

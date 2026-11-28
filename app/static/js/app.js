@@ -685,7 +685,15 @@ document.addEventListener("DOMContentLoaded", () => {
                 tr.appendChild(tdTitle);
 
                 const tdAuthor = document.createElement("td");
-                tdAuthor.textContent = ticket.author_name;
+                const authorNameSpan = document.createElement("span");
+                authorNameSpan.textContent = ticket.author_name;
+                tdAuthor.appendChild(authorNameSpan);
+                if (ticket.cohort) {
+                    const cohortSpan = document.createElement("span");
+                    cohortSpan.className = "cohort-tag";
+                    cohortSpan.textContent = ticket.cohort.endsWith("Group A") ? "Group A" : "Group B";
+                    tdAuthor.appendChild(cohortSpan);
+                }
                 tr.appendChild(tdAuthor);
 
                 const tdCat = document.createElement("td");
@@ -764,9 +772,11 @@ document.addEventListener("DOMContentLoaded", () => {
             }
             const params = new URLSearchParams();
             if (queueCard) {
+                const coh = queueCard.getAttribute("data-active-cohort") || "";
                 const cat = queueCard.getAttribute("data-active-category") || "";
                 const st = queueCard.getAttribute("data-active-status") || "";
                 const q = queueCard.getAttribute("data-active-query") || "";
+                if (coh) params.set("cohort", coh);
                 if (cat) params.set("category", cat);
                 if (st) params.set("status", st);
                 if (q) params.set("q", q);
@@ -805,6 +815,13 @@ document.addEventListener("DOMContentLoaded", () => {
                     const cat = el.getAttribute("data-sidebar-cat");
                     if (cat && cat in catCounts) {
                         el.textContent = String(catCounts[cat]);
+                    }
+                });
+                const cohortCounts = counts.cohorts || {};
+                document.querySelectorAll("[data-sidebar-cohort]").forEach((el) => {
+                    const coh = el.getAttribute("data-sidebar-cohort");
+                    if (coh && coh in cohortCounts) {
+                        el.textContent = String(cohortCounts[coh]);
                     }
                 });
 

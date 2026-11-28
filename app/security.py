@@ -287,26 +287,24 @@ def get_authorized_feedback(
     if feedback is None:
         abort(404)
 
-    # Cohort boundary check (Group B isolation)
-    if feedback["cohort"] != user["cohort"]:
-        abort(403)
-
-    if require_owner_new:
-        if user["role"] != "student" or feedback["author_id"] != user["id"]:
+    if user["role"] == "rep":
+        if require_owner_new:
             abort(403)
-        if feedback["status"] != "New":
+        if feedback["cohort"] not in current_app.config["ALLOWED_COHORTS"]:
             abort(403)
         return feedback
+
+    if user["role"] != "student":
+        abort(403)
 
     if require_rep_cohort:
-        if user["role"] != "rep":
-            abort(403)
-        return feedback
-
-    # General read rule: author student OR assigned group rep
-    if user["role"] == "student" and feedback["author_id"] != user["id"]:
         abort(403)
-    if user["role"] not in ("student", "rep"):
+
+    # Student access rule: strict ownership + cohort boundary
+    if feedback["author_id"] != user["id"] or feedback["cohort"] != user["cohort"]:
+        abort(403)
+
+    if require_owner_new and feedback["status"] != "New":
         abort(403)
 
     return feedback

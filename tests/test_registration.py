@@ -56,6 +56,49 @@ def test_student_can_register_with_group_a_or_group_b_and_stays_cohort_isolated(
     assert client.get("/rep/dashboard").status_code == 403
     assert client.get("/feedback/1").status_code == 403
 
+    # Registered Group A student submits feedback and combined Admin sees & resolves it
+    student_token = extract_csrf_token(dash_html)
+    sub_resp = client.post(
+        "/feedback/new",
+        data={
+            "csrf_token": student_token,
+            "title": "Group A New Account Ticket",
+            "category": "Lectures",
+            "description": "Confirming newly registered Group A student ticket reaches combined admin.",
+        },
+        follow_redirects=False,
+    )
+    assert sub_resp.status_code == 302
+    new_fid = int(sub_resp.headers["Location"].rstrip("/").split("/")[-1])
+
+    client.post("/logout", data={"csrf_token": student_token})
+    login_as(client, "niamh.gallagher@nci-demo.example", "RepDemo!2026")
+    rep_dash_html = client.get("/rep/dashboard").get_data(as_text=True)
+    assert "Group A New Account Ticket" in rep_dash_html
+    assert "Group A" in rep_dash_html
+
+    rep_token = extract_csrf_token(rep_dash_html)
+    client.post(
+        f"/rep/feedback/{new_fid}/respond",
+        data={
+            "csrf_token": rep_token,
+            "message": "Received by combined Class Rep Admin.",
+            "target_status": "Resolved",
+        },
+    )
+    client.post("/logout", data={"csrf_token": rep_token})
+
+    # Re-login as Jordan verifies status updated cleanly
+    login_as(client, "jordan.patel@nci-demo.example", "CyberSecure!2026")
+    detail_html = client.get(f"/feedback/{new_fid}").get_data(as_text=True)
+    assert "Resolved" in detail_html
+    assert "Received by combined Class Rep Admin." in detail_html
+    student_dash = client.get("/student/dashboard").get_data(as_text=True)
+    logout_token = extract_csrf_token(student_dash)
+    logout_resp = client.post("/logout", data={"csrf_token": logout_token}, follow_redirects=False)
+    assert logout_resp.status_code == 302
+    assert logout_resp.headers["Location"].endswith("/login")
+
     # Verify persisted DB user has forced role='student' and normalized email
     conn = connect_sqlite(app.config["DATABASE_PATH"])
     try:
@@ -71,16 +114,6 @@ def test_student_can_register_with_group_a_or_group_b_and_stays_cohort_isolated(
     assert user_row["role"] == "student"
     assert user_row["cohort"] == "MSc Cybersecurity Group A"
     assert user_row["password_hash"].startswith("$argon2id$")
-
-    # Log out returns to /login and re-login works cleanly
-    logout_token = extract_csrf_token(dash_html)
-    logout_resp = client.post("/logout", data={"csrf_token": logout_token}, follow_redirects=False)
-    assert logout_resp.status_code == 302
-    assert logout_resp.headers["Location"].endswith("/login")
-
-    relogin = login_as(client, "jordan.patel@nci-demo.example", "CyberSecure!2026")
-    assert relogin.status_code == 302
-    assert relogin.headers["Location"].endswith("/student/dashboard")
 
 
 def test_registration_ignores_spoofed_role_and_validates_fields(app, client) -> None:

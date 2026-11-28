@@ -95,38 +95,60 @@ def test_rep_cannot_access_student_submission_routes(client) -> None:
     )
 
 
-def test_out_of_cohort_rep_cannot_access_group_b_feedback(client) -> None:
-    # Generate a Group B rep audit event first, then sign out
-    login_as(client, "niamh.gallagher@nci-demo.example", "RepDemo!2026")
-    groupb_token = extract_csrf_token(client.get("/rep/dashboard").get_data(as_text=True))
-    client.post("/logout", data={"csrf_token": groupb_token})
-
-    login_as(client, "groupa.rep@nci-demo.example", "RepDemo!2026")
-
-    rep_dash = client.get("/rep/dashboard")
-    assert rep_dash.status_code == 200
-    assert "Audio echo in Week 5 Cryptography recording" not in rep_dash.get_data(as_text=True)
+def test_student_cohort_isolation_and_combined_rep_admin_access(app, client) -> None:
+    # Group A student submits a Group A ticket and remains isolated from Group B and rep routes
+    login_as(client, "groupa.student@nci-demo.example", "StudentDemo!2026")
+    stud_dash = client.get("/student/dashboard")
+    assert stud_dash.status_code == 200
+    assert "Audio echo in Week 5 Cryptography recording" not in stud_dash.get_data(as_text=True)
 
     assert client.get("/feedback/1").status_code == 403
-    assert client.get("/rep/feedback/1").status_code == 403
+    assert client.get("/rep/dashboard").status_code == 403
+    assert client.get("/rep/audit-log").status_code == 403
 
-    token = extract_csrf_token(rep_dash.get_data(as_text=True))
-    assert (
-        client.post(
-            "/rep/feedback/1/respond",
-            data={"csrf_token": token, "message": "Cross-cohort intrusion attempt."},
-        ).status_code
-        == 403
+    token_a = extract_csrf_token(stud_dash.get_data(as_text=True))
+    create_a = client.post(
+        "/feedback/new",
+        data={
+            "csrf_token": token_a,
+            "title": "Group A Lab Server Latency",
+            "category": "Learning Resources",
+            "description": "Group A VM lab mirror slows down during afternoon tutorial.",
+        },
+        follow_redirects=False,
     )
-    assert (
-        client.post(
-            "/rep/feedback/1/status",
-            data={"csrf_token": token, "status": "Resolved"},
-        ).status_code
-        == 403
-    )
+    assert create_a.status_code == 302
+    groupa_fid = int(create_a.headers["Location"].rstrip("/").split("/")[-1])
 
-    # Group A rep's audit log must remain isolated from Group B rep sign-ins/events
+    client.post("/logout", data={"csrf_token": token_a})
+
+    # Group B student cannot view or touch Group A student's ticket
+    login_as(client, "aoife.brennan@nci-demo.example", "StudentDemo!2026")
+    assert client.get(f"/feedback/{groupa_fid}").status_code == 403
+    token_b = extract_csrf_token(client.get("/student/dashboard").get_data(as_text=True))
+    client.post("/logout", data={"csrf_token": token_b})
+
+    # Single combined Class Rep Admin manages both Group A and Group B feedback
+    login_as(client, "niamh.gallagher@nci-demo.example", "RepDemo!2026")
+    all_dash = client.get("/rep/dashboard").get_data(as_text=True)
+    assert "Audio echo in Week 5 Cryptography recording" in all_dash
+    assert "Group A Lab Server Latency" in all_dash
+
+    group_a_only = client.get("/rep/dashboard?cohort=MSc+Cybersecurity+Group+A").get_data(as_text=True)
+    assert "Group A Lab Server Latency" in group_a_only
+    assert "Audio echo in Week 5 Cryptography recording" not in group_a_only
+
+    # Combined rep admin can review and respond to the Group A ticket
+    rep_token = extract_csrf_token(all_dash)
+    respond_a = client.post(
+        f"/rep/feedback/{groupa_fid}/respond",
+        data={"csrf_token": rep_token, "message": "Investigating Group A lab mirror load now."},
+        follow_redirects=True,
+    )
+    assert respond_a.status_code == 200
+    assert "Investigating Group A lab mirror load now." in respond_a.get_data(as_text=True)
+
+    # Audit log displays events across cohorts for the combined rep admin
     audit_html = client.get("/rep/audit-log").get_data(as_text=True)
-    assert "groupa.rep@nci-demo.example" in audit_html
-    assert "niamh.gallagher@nci-demo.example" not in audit_html
+    assert "groupa.student@nci-demo.example" in audit_html
+    assert "niamh.gallagher@nci-demo.example" in audit_html

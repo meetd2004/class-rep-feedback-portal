@@ -25,67 +25,79 @@ def _escape_like(value: str) -> str:
     return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
-def get_rep_queue_counts(cohort: str) -> dict[str, Any]:
-    """Return status and category counts scoped strictly to the given cohort."""
+def get_rep_queue_counts() -> dict[str, Any]:
+    """Return status and category counts across all supported MSc Cybersecurity cohorts."""
     db = get_db()
     categories = current_app.config["ALLOWED_CATEGORIES"]
+    cohorts = current_app.config["ALLOWED_COHORTS"]
     counts: dict[str, Any] = {
         "total": 0,
         "New": 0,
         "In Review": 0,
         "Resolved": 0,
         "categories": {cat: 0 for cat in categories},
+        "cohorts": {coh: 0 for coh in cohorts},
     }
 
     status_rows = db.execute(
-        "SELECT status, COUNT(*) AS cnt FROM feedback WHERE cohort = ? GROUP BY status;",
-        (cohort,),
+        "SELECT status, COUNT(*) AS cnt FROM feedback GROUP BY status;"
     ).fetchall()
     for row in status_rows:
         counts[row["status"]] = int(row["cnt"])
         counts["total"] += int(row["cnt"])
 
     cat_rows = db.execute(
-        "SELECT category, COUNT(*) AS cnt FROM feedback WHERE cohort = ? GROUP BY category;",
-        (cohort,),
+        "SELECT category, COUNT(*) AS cnt FROM feedback GROUP BY category;"
     ).fetchall()
     for row in cat_rows:
         if row["category"] in counts["categories"]:
             counts["categories"][row["category"]] = int(row["cnt"])
 
+    cohort_rows = db.execute(
+        "SELECT cohort, COUNT(*) AS cnt FROM feedback GROUP BY cohort;"
+    ).fetchall()
+    for row in cohort_rows:
+        if row["cohort"] in counts["cohorts"]:
+            counts["cohorts"][row["cohort"]] = int(row["cnt"])
+
     return counts
 
 
-def _parse_queue_filters() -> tuple[str, str, str]:
-    """Read and allow-list validate category, status, and search query filters."""
+def _parse_queue_filters() -> tuple[str, str, str, str]:
+    """Read and allow-list validate cohort, category, status, and search query filters."""
+    cohorts = current_app.config["ALLOWED_COHORTS"]
     categories = current_app.config["ALLOWED_CATEGORIES"]
     statuses = current_app.config["ALLOWED_STATUSES"]
 
+    selected_cohort = request.args.get("cohort", "").strip()
     selected_category = request.args.get("category", "").strip()
     selected_status = request.args.get("status", "").strip()
     search_query = request.args.get("q", "").strip()[:80]
 
+    if selected_cohort not in cohorts:
+        selected_cohort = ""
     if selected_category not in categories:
         selected_category = ""
     if selected_status not in statuses:
         selected_status = ""
 
-    return selected_category, selected_status, search_query
+    return selected_cohort, selected_category, selected_status, search_query
 
 
 def _fetch_queue_submissions(
-    cohort: str,
+    selected_cohort: str,
     selected_category: str,
     selected_status: str,
     search_query: str,
 ) -> list[sqlite3.Row]:
-    """Fetch filtered feedback rows for the assigned cohort using parameterised SQL."""
+    """Fetch filtered feedback rows across all cohorts using parameterised SQL."""
     like_pattern = f"%{_escape_like(search_query.lower())}%" if search_query else ""
     db = get_db()
     return db.execute(
         """
         SELECT
             f.id,
+            f.cohort,
             f.title,
             f.category,
             f.status,
@@ -96,7 +108,7 @@ def _fetch_queue_submissions(
             (SELECT COUNT(*) FROM attachments AS a WHERE a.feedback_id = f.id) AS attachment_count
         FROM feedback AS f
         JOIN users AS u ON u.id = f.author_id
-        WHERE f.cohort = ?
+        WHERE (? = '' OR f.cohort = ?)
           AND (? = '' OR f.category = ?)
           AND (? = '' OR f.status = ?)
           AND (
@@ -114,7 +126,8 @@ def _fetch_queue_submissions(
             f.id DESC;
         """,
         (
-            cohort,
+            selected_cohort,
+            selected_cohort,
             selected_category,
             selected_category,
             selected_status,
@@ -130,22 +143,25 @@ def _fetch_queue_submissions(
 @rep_bp.route("/dashboard")
 @role_required("rep")
 def dashboard() -> str:
-    """Display all feedback for the rep's assigned cohort with safe filters and search."""
+    """Display all feedback across Group A & B with safe filters and search."""
+    cohorts = current_app.config["ALLOWED_COHORTS"]
     categories = current_app.config["ALLOWED_CATEGORIES"]
     statuses = current_app.config["ALLOWED_STATUSES"]
-    selected_category, selected_status, search_query = _parse_queue_filters()
+    selected_cohort, selected_category, selected_status, search_query = _parse_queue_filters()
 
-    counts = get_rep_queue_counts(g.user["cohort"])
+    counts = get_rep_queue_counts()
     submissions = _fetch_queue_submissions(
-        g.user["cohort"], selected_category, selected_status, search_query
+        selected_cohort, selected_category, selected_status, search_query
     )
     latest_ticket_id = max((int(row["id"]) for row in submissions), default=0)
 
     return render_template(
         "rep_dashboard.html",
         submissions=submissions,
+        cohorts=cohorts,
         categories=categories,
         statuses=statuses,
+        selected_cohort=selected_cohort,
         selected_category=selected_category,
         selected_status=selected_status,
         search_query=search_query,
@@ -157,30 +173,28 @@ def dashboard() -> str:
 @rep_bp.route("/api/queue-summary")
 @role_required("rep")
 def queue_summary_api() -> object:
-    """Return live cohort ticket counts and filtered queue items for interactive polling."""
-    selected_category, selected_status, search_query = _parse_queue_filters()
-    cohort = g.user["cohort"]
-    counts = get_rep_queue_counts(cohort)
+    """Return live ticket counts and filtered queue items across all cohorts."""
+    selected_cohort, selected_category, selected_status, search_query = _parse_queue_filters()
+    counts = get_rep_queue_counts()
     submissions = _fetch_queue_submissions(
-        cohort, selected_category, selected_status, search_query
+        selected_cohort, selected_category, selected_status, search_query
     )
 
     db = get_db()
     latest_row = db.execute(
         """
-        SELECT f.id, f.title, f.category, f.status, u.full_name AS author_name
+        SELECT f.id, f.cohort, f.title, f.category, f.status, u.full_name AS author_name
         FROM feedback AS f
         JOIN users AS u ON u.id = f.author_id
-        WHERE f.cohort = ?
         ORDER BY f.id DESC
         LIMIT 1;
-        """,
-        (cohort,),
+        """
     ).fetchone()
 
     tickets = [
         {
             "id": int(row["id"]),
+            "cohort": row["cohort"],
             "title": row["title"],
             "author_name": row["author_name"],
             "category": row["category"],
@@ -199,6 +213,7 @@ def queue_summary_api() -> object:
             "counts": counts,
             "latest_ticket": {
                 "id": int(latest_row["id"]),
+                "cohort": latest_row["cohort"],
                 "title": latest_row["title"],
                 "category": latest_row["category"],
                 "status": latest_row["status"],
@@ -255,8 +270,8 @@ def add_response(feedback_id: int) -> object:
     )
 
     cursor = db.execute(
-        "UPDATE feedback SET status = ?, updated_at = ? WHERE id = ? AND cohort = ?;",
-        (new_status, now, feedback_id, g.user["cohort"]),
+        "UPDATE feedback SET status = ?, updated_at = ? WHERE id = ?;",
+        (new_status, now, feedback_id),
     )
     if cursor.rowcount == 0:
         db.rollback()
@@ -296,8 +311,8 @@ def update_status(feedback_id: int) -> object:
 
     db = get_db()
     cursor = db.execute(
-        "UPDATE feedback SET status = ?, updated_at = ? WHERE id = ? AND cohort = ? AND status = ?;",
-        (target_status, utc_now_iso(), feedback_id, g.user["cohort"], feedback["status"]),
+        "UPDATE feedback SET status = ?, updated_at = ? WHERE id = ? AND status = ?;",
+        (target_status, utc_now_iso(), feedback_id, feedback["status"]),
     )
     if cursor.rowcount == 0:
         db.rollback()
@@ -321,7 +336,7 @@ def update_status(feedback_id: int) -> object:
 @rep_bp.route("/audit-log")
 @role_required("rep")
 def audit_log() -> str:
-    """View append-only security and triage audit events scoped to the rep's cohort."""
+    """View append-only security and triage audit events across all portal cohorts."""
     selected_outcome = request.args.get("outcome", "").strip().upper()
     if selected_outcome not in {"SUCCESS", "DENIED"}:
         selected_outcome = ""
@@ -336,13 +351,12 @@ def audit_log() -> str:
         SELECT id, event_type, outcome, actor_email, actor_role, cohort,
                target_type, target_id, ip_address, details, created_at
         FROM audit_logs
-        WHERE (cohort = ? OR cohort IS NULL)
-          AND (? = '' OR outcome = ?)
+        WHERE (? = '' OR outcome = ?)
           AND (? = '' OR event_type = ?)
         ORDER BY id DESC
         LIMIT 150;
         """,
-        (g.user["cohort"], selected_outcome, selected_outcome, selected_event, selected_event),
+        (selected_outcome, selected_outcome, selected_event, selected_event),
     ).fetchall()
 
     event_types = [
@@ -351,10 +365,8 @@ def audit_log() -> str:
             """
             SELECT DISTINCT event_type
             FROM audit_logs
-            WHERE cohort = ? OR cohort IS NULL
             ORDER BY event_type ASC;
-            """,
-            (g.user["cohort"],),
+            """
         ).fetchall()
     ]
 
@@ -362,10 +374,8 @@ def audit_log() -> str:
         """
         SELECT outcome, COUNT(*) AS cnt
         FROM audit_logs
-        WHERE cohort = ? OR cohort IS NULL
         GROUP BY outcome;
-        """,
-        (g.user["cohort"],),
+        """
     ).fetchall()
     counts = {"total": 0, "SUCCESS": 0, "DENIED": 0}
     for row in summary_rows:

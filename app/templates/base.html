@@ -27,7 +27,7 @@
                     </span>
                     <span class="brand-text">
                         <strong>RepDesk Admin</strong>
-                        <small>{{ g.user.cohort }}</small>
+                        <small>MSc Cybersecurity · All Groups</small>
                     </span>
                 </a>
 
@@ -36,7 +36,7 @@
                     <nav class="admin-nav">
                         <a
                             href="{{ url_for('rep.dashboard') }}"
-                            class="admin-nav-link {{ 'active' if request.endpoint == 'rep.dashboard' and not request.args.get('status') and not request.args.get('category') else '' }}"
+                            class="admin-nav-link {{ 'active' if request.endpoint == 'rep.dashboard' and not request.args.get('status') and not request.args.get('category') and not request.args.get('cohort') else '' }}"
                         >
                             <span>All Cohort Tickets</span>
                             <span class="sidebar-count" data-sidebar-count="total">{{ rep_sidebar_counts.total if rep_sidebar_counts else 0 }}</span>
@@ -62,6 +62,21 @@
                             <span>Resolved</span>
                             <span class="sidebar-count" data-sidebar-count="Resolved">{{ rep_sidebar_counts['Resolved'] if rep_sidebar_counts else 0 }}</span>
                         </a>
+                    </nav>
+                </div>
+
+                <div class="admin-nav-section">
+                    <span class="admin-nav-heading">By Group</span>
+                    <nav class="admin-nav">
+                        {% for coh in config.ALLOWED_COHORTS %}
+                            <a
+                                href="{{ url_for('rep.dashboard', cohort=coh) }}"
+                                class="admin-nav-link {{ 'active' if request.args.get('cohort') == coh else '' }}"
+                            >
+                                <span>{{ 'Group A' if coh.endswith('Group A') else 'Group B' }}</span>
+                                <span class="sidebar-count" data-sidebar-cohort="{{ coh }}">{{ rep_sidebar_counts.cohorts.get(coh, 0) if rep_sidebar_counts else 0 }}</span>
+                            </a>
+                        {% endfor %}
                     </nav>
                 </div>
 
@@ -119,7 +134,7 @@
                 <div class="admin-topbar-inner">
                     <div class="admin-topbar-left">
                         <span class="admin-env-badge">Representative Management Console</span>
-                        <span class="muted">Scoped to {{ g.user.cohort }}</span>
+                        <span class="muted">MSc Cybersecurity · Group A &amp; Group B</span>
                     </div>
                     <div class="live-sync-pill" id="live-sync-status">
                         <span class="live-dot" aria-hidden="true"></span>

@@ -74,14 +74,14 @@ def test_student_can_attach_image_and_txt_visible_to_author_and_admin_only(app, 
     assert client.get(f"/attachments/{img_id}").status_code == 403
     assert client.get(f"/attachments/{txt_id}").status_code == 403
 
-    # Out-of-cohort Group A rep gets 403
+    # Out-of-cohort Group A student gets 403
     ciaran_dash = client.get("/student/dashboard").get_data(as_text=True)
     client.post("/logout", data={"csrf_token": extract_csrf_token(ciaran_dash)})
-    login_as(client, "groupa.rep@nci-demo.example", "RepDemo!2026")
+    login_as(client, "groupa.student@nci-demo.example", "StudentDemo!2026")
     assert client.get(f"/attachments/{img_id}").status_code == 403
 
-    # Group B Class Rep Admin sees attachments on queue & detail and can view them
-    groupa_dash = client.get("/rep/dashboard").get_data(as_text=True)
+    # Combined Class Rep Admin sees attachments on queue & detail and can view them
+    groupa_dash = client.get("/student/dashboard").get_data(as_text=True)
     client.post("/logout", data={"csrf_token": extract_csrf_token(groupa_dash)})
     login_as(client, "niamh.gallagher@nci-demo.example", "RepDemo!2026")
 

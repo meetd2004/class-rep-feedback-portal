@@ -66,6 +66,7 @@
                     <h1>{{ feedback.title }}</h1>
                     <p class="muted">
                         Student: <strong>{{ feedback.author_name }}</strong>
+                        · <span class="cohort-tag">{{ feedback.cohort }}</span>
                         · Submitted {{ feedback.created_at }}
                         · Updated {{ feedback.updated_at }}
                     </p>

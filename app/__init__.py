@@ -8,7 +8,7 @@ from flask import Flask, Response, flash, g, jsonify, redirect, render_template,
 from flask_wtf.csrf import CSRFError, CSRFProtect
 
 from app.config import Config
-from app.db import close_db, ensure_group_a_rep_seeded, init_db_and_seed, reset_and_seed_db
+from app.db import close_db, init_db_and_seed, reset_and_seed_db
 from app.security import hash_password, load_current_user, log_security_event
 
 csrf = CSRFProtect()
@@ -36,10 +36,10 @@ def create_app(test_config: dict[str, Any] | type[Config] | None = None) -> Flas
 
     @app.context_processor
     def inject_rep_sidebar_counts() -> dict[str, Any]:
-        """Provide live cohort ticket counts across all Admin Console pages."""
+        """Provide live ticket counts across all Admin Console pages."""
         user = g.get("user")
         if user is not None and user["role"] == "rep":
-            return {"rep_sidebar_counts": get_rep_queue_counts(user["cohort"])}
+            return {"rep_sidebar_counts": get_rep_queue_counts()}
         return {"rep_sidebar_counts": None}
 
     @app.after_request
@@ -176,6 +176,5 @@ def create_app(test_config: dict[str, Any] | type[Config] | None = None) -> Flas
 
     if not app.config.get("TESTING", False):
         init_db_and_seed(app, hash_password)
-        ensure_group_a_rep_seeded(app.config["DATABASE_PATH"], hash_password)
 
     return app
