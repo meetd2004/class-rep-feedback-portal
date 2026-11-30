@@ -153,7 +153,8 @@ def dashboard() -> str:
     submissions = _fetch_queue_submissions(
         selected_cohort, selected_category, selected_status, search_query
     )
-    latest_ticket_id = max((int(row["id"]) for row in submissions), default=0)
+    latest_row = get_db().execute("SELECT COALESCE(MAX(id), 0) AS max_id FROM feedback;").fetchone()
+    latest_ticket_id = int(latest_row["max_id"]) if latest_row else 0
 
     return render_template(
         "rep_dashboard.html",

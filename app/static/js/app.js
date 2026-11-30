@@ -632,13 +632,39 @@ document.addEventListener("DOMContentLoaded", () => {
         const liveAlertLink = document.getElementById("admin-live-alert-link");
         const liveAlertDismiss = document.getElementById("admin-live-alert-dismiss");
 
-        let knownLatestId = queueCard
-            ? parseInt(queueCard.getAttribute("data-latest-ticket-id") || "0", 10)
+        const ackStorageKey = "repdesk_ack_ticket_id";
+        const readAckTicketId = () => {
+            try {
+                return parseInt(window.sessionStorage.getItem(ackStorageKey) || "0", 10) || 0;
+            } catch (_err) {
+                return 0;
+            }
+        };
+        const writeAckTicketId = (ticketId) => {
+            try {
+                window.sessionStorage.setItem(ackStorageKey, String(ticketId));
+            } catch (_err) {
+                // Ignore storage restriction silently
+            }
+        };
+
+        const domLatestId = queueCard
+            ? parseInt(queueCard.getAttribute("data-latest-ticket-id") || "0", 10) || 0
             : 0;
+        let knownLatestId = Math.max(domLatestId, readAckTicketId());
+        if (domLatestId > 0) {
+            writeAckTicketId(knownLatestId);
+        }
 
         if (liveAlertDismiss && liveAlert) {
             liveAlertDismiss.addEventListener("click", () => {
                 liveAlert.hidden = true;
+                writeAckTicketId(knownLatestId);
+            });
+        }
+        if (liveAlertLink) {
+            liveAlertLink.addEventListener("click", () => {
+                writeAckTicketId(knownLatestId);
             });
         }
 
@@ -837,9 +863,11 @@ document.addEventListener("DOMContentLoaded", () => {
                 if (latest && latest.id) {
                     if (knownLatestId === 0) {
                         knownLatestId = latest.id;
+                        writeAckTicketId(latest.id);
                     } else if (latest.id > knownLatestId) {
                         knownLatestId = latest.id;
-                        if (liveAlert && liveAlertText && liveAlertLink) {
+                        writeAckTicketId(latest.id);
+                        if (latest.status === "New" && liveAlert && liveAlertText && liveAlertLink) {
                             liveAlertText.textContent =
                                 `New student ticket #${latest.id} (${latest.category}) from ${latest.author_name}: "${latest.title}"`;
                             liveAlertLink.href = latest.detail_url;

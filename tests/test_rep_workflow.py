@@ -334,7 +334,7 @@ def test_student_submission_raises_live_ticket_in_admin_queue_and_sidebar_views(
     assert payload["counts"]["New"] >= 3
     assert payload["counts"]["categories"]["Learning Resources"] >= 2
 
-    # All sidebar Queue Views & Topic links return 200 and show matching tickets
+    new_id = payload["latest_ticket"]["id"]
     for path in (
         "/rep/dashboard?status=New",
         "/rep/dashboard?status=In%20Review",
@@ -344,10 +344,12 @@ def test_student_submission_raises_live_ticket_in_admin_queue_and_sidebar_views(
         "/rep/dashboard?category=Timetables",
         "/rep/dashboard?category=Learning%20Resources",
     ):
-        assert client.get(path).status_code == 200
+        resp = client.get(path)
+        assert resp.status_code == 200
+        # Filtered dashboard views must retain global latest_ticket_id so seen alerts do not re-pop.
+        assert f'data-latest-ticket-id="{new_id}"' in resp.get_data(as_text=True)
 
     # Quick Start Review from dashboard transitions ticket to In Review
-    new_id = payload["latest_ticket"]["id"]
     dash_html = client.get("/rep/dashboard?status=New").get_data(as_text=True)
     assert "Projector HDMI cable faulty in Lab 4" in dash_html
     dash_token = extract_csrf_token(dash_html)
