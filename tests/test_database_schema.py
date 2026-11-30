@@ -19,6 +19,7 @@ def test_fresh_database_migration_creates_tables_and_indexes(tmp_path: Path) -> 
         "002_attachments.sql",
         "003_audit_logs.sql",
         "004_student_followups.sql",
+        "005_login_rate_limits.sql",
     ]
 
     # Re-running migrations should be idempotent.
@@ -41,7 +42,15 @@ def test_fresh_database_migration_creates_tables_and_indexes(tmp_path: Path) -> 
     finally:
         conn.close()
 
-    assert {"schema_migrations", "users", "feedback", "responses", "attachments", "audit_logs"}.issubset(tables)
+    assert {
+        "schema_migrations",
+        "users",
+        "feedback",
+        "responses",
+        "attachments",
+        "audit_logs",
+        "login_rate_limits",
+    }.issubset(tables)
     assert {
         "idx_feedback_author_id",
         "idx_feedback_cohort_status",
@@ -49,6 +58,7 @@ def test_fresh_database_migration_creates_tables_and_indexes(tmp_path: Path) -> 
         "idx_attachments_feedback_id",
         "idx_audit_logs_cohort_created",
         "idx_audit_logs_event_type",
+        "idx_login_rate_limits_updated_at",
     }.issubset(indexes)
 
 
@@ -124,6 +134,7 @@ def test_reset_and_seed_db_produces_repeatable_fictional_dataset(tmp_path: Path)
         "002_attachments.sql",
         "003_audit_logs.sql",
         "004_student_followups.sql",
+        "005_login_rate_limits.sql",
     ]
 
     # Mutate database, then verify reset restores exact baseline counts.
@@ -140,6 +151,7 @@ def test_reset_and_seed_db_produces_repeatable_fictional_dataset(tmp_path: Path)
         "002_attachments.sql",
         "003_audit_logs.sql",
         "004_student_followups.sql",
+        "005_login_rate_limits.sql",
     ]
 
     conn = connect_sqlite(db_path)

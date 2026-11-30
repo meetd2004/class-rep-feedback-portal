@@ -164,6 +164,7 @@ def test_login_rate_limiting_blocks_excessive_failed_attempts(client) -> None:
         },
     )
     assert throttled.status_code == 429
+    assert int(throttled.headers.get("Retry-After", "0")) >= 1
     assert "Too many failed sign-in attempts" in throttled.get_data(as_text=True)
 
 

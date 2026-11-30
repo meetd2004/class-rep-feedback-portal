@@ -6,6 +6,7 @@ from typing import Any
 
 from flask import Flask, Response, flash, g, jsonify, redirect, render_template, request, session, url_for
 from flask_wtf.csrf import CSRFError, CSRFProtect
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 from app.config import Config
 from app.db import close_db, init_db_and_seed, reset_and_seed_db
@@ -24,6 +25,15 @@ def create_app(test_config: dict[str, Any] | type[Config] | None = None) -> Flas
             app.config.from_mapping(test_config)
         else:
             app.config.from_object(test_config)
+
+    proxy_hops = int(app.config.get("TRUST_PROXY_HOPS", 0) or 0)
+    if proxy_hops > 0:
+        app.wsgi_app = ProxyFix(  # type: ignore[method-assign]
+            app.wsgi_app,
+            x_for=proxy_hops,
+            x_proto=proxy_hops,
+            x_host=proxy_hops,
+        )
 
     csrf.init_app(app)
     app.before_request(load_current_user)

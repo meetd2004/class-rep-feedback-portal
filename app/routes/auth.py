@@ -4,15 +4,27 @@ from __future__ import annotations
 
 import sqlite3
 
-from flask import Blueprint, current_app, flash, g, redirect, render_template, request, session, url_for
+from flask import (
+    Blueprint,
+    current_app,
+    flash,
+    g,
+    make_response,
+    redirect,
+    render_template,
+    request,
+    session,
+    url_for,
+)
 
 from app.db import get_db, utc_now_iso
 from app.security import (
     authenticate_user,
+    check_login_rate_limit,
     clear_failed_logins,
     establish_user_session,
+    get_client_ip,
     hash_password,
-    is_login_rate_limited,
     log_security_event,
     login_required,
     record_failed_login,
@@ -84,26 +96,34 @@ def login() -> object:
         raw_email = request.form.get("email", "")
         raw_password = request.form.get("password", "")
         email_value, field_errors = validate_login_input(raw_email, raw_password)
-        remote_addr = request.remote_addr or "unknown"
+        client_ip = get_client_ip()
+        retry_after = check_login_rate_limit(email_value or raw_email, client_ip)
 
-        if is_login_rate_limited(email_value or raw_email, remote_addr):
+        if retry_after is not None:
             log_security_event(
                 "LOGIN_RATE_LIMITED",
                 "DENIED",
-                "Sign-in blocked due to repeated failed attempts.",
+                "Sign-in blocked during active throttling cooldown.",
                 actor_email=email_value or raw_email[:120],
                 commit=True,
             )
-            error_message = "Too many failed sign-in attempts. Please wait a few minutes and try again."
-            field_errors = {}
-            status_code = 429
+            html, _ = _render_auth_page(
+                active_tab="login",
+                email_value=email_value,
+                error_message="Too many failed sign-in attempts. Please wait a few minutes and try again.",
+                field_errors={},
+                status_code=429,
+            )
+            response = make_response(html, 429)
+            response.headers["Retry-After"] = str(retry_after)
+            return response
         elif field_errors:
             error_message = "Please fix the validation errors below before signing in."
             status_code = 400
         else:
             user = authenticate_user(email_value, raw_password)
             if user is None:
-                record_failed_login(email_value, remote_addr)
+                record_failed_login(email_value, client_ip)
                 log_security_event(
                     "LOGIN_FAILED",
                     "DENIED",
@@ -114,7 +134,7 @@ def login() -> object:
                 # Generic error avoids confirming whether an email exists.
                 error_message = "Invalid email or password."
             else:
-                clear_failed_logins(email_value, remote_addr)
+                clear_failed_logins(email_value, client_ip)
                 establish_user_session(user)
                 log_security_event(
                     "LOGIN_SUCCESS",

@@ -65,6 +65,27 @@ class Config:
     WTF_CSRF_ENABLED: bool = True
     WTF_CSRF_TIME_LIMIT: int = 3600
 
+    # Login Throttling & Trusted Proxy Defaults
+    LOGIN_RATE_LIMIT_MAX_ATTEMPTS: int = max(
+        1, int(os.environ.get("LOGIN_RATE_LIMIT_MAX_ATTEMPTS", "5"))
+    )
+    LOGIN_RATE_LIMIT_WINDOW_SECONDS: int = max(
+        1, int(os.environ.get("LOGIN_RATE_LIMIT_WINDOW_SECONDS", "300"))
+    )
+    LOGIN_RATE_LIMIT_COOLDOWN_SECONDS: int = max(
+        1, int(os.environ.get("LOGIN_RATE_LIMIT_COOLDOWN_SECONDS", "300"))
+    )
+    LOGIN_IP_RATE_LIMIT_MAX_ATTEMPTS: int = max(
+        1, int(os.environ.get("LOGIN_IP_RATE_LIMIT_MAX_ATTEMPTS", "20"))
+    )
+    LOGIN_IP_RATE_LIMIT_WINDOW_SECONDS: int = max(
+        1, int(os.environ.get("LOGIN_IP_RATE_LIMIT_WINDOW_SECONDS", "300"))
+    )
+    LOGIN_IP_RATE_LIMIT_COOLDOWN_SECONDS: int = max(
+        1, int(os.environ.get("LOGIN_IP_RATE_LIMIT_COOLDOWN_SECONDS", "300"))
+    )
+    TRUST_PROXY_HOPS: int = max(0, int(os.environ.get("TRUST_PROXY_HOPS", "0")))
+
     # Domain Constants
     ALLOWED_ROLES: tuple[str, ...] = ("student", "rep")
     ALLOWED_COHORTS: tuple[str, ...] = (

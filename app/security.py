@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import math
 import re
 import secrets
 import sqlite3
@@ -73,39 +74,155 @@ def authenticate_user(email: str, password: str) -> sqlite3.Row | None:
     return user
 
 
-def _attempt_store() -> dict[str, list[float]]:
-    """Return the per-app failed-login attempt store."""
-    store = current_app.extensions.setdefault("login_attempts", {})
-    return store  # type: ignore[return-value]
+def get_client_ip() -> str:
+    """Return the request client IP honoring only trusted proxy WSGI configuration."""
+    return (request.remote_addr or "unknown")[:64]
+
+
+def _rate_limit_settings() -> tuple[int, int, int, int, int, int]:
+    """Return configured (email_max, email_win, email_cd, ip_max, ip_win, ip_cd)."""
+    cfg = current_app.config
+    return (
+        max(1, int(cfg.get("LOGIN_RATE_LIMIT_MAX_ATTEMPTS", MAX_FAILED_LOGINS))),
+        max(1, int(cfg.get("LOGIN_RATE_LIMIT_WINDOW_SECONDS", LOGIN_WINDOW_SECONDS))),
+        max(1, int(cfg.get("LOGIN_RATE_LIMIT_COOLDOWN_SECONDS", LOGIN_WINDOW_SECONDS))),
+        max(1, int(cfg.get("LOGIN_IP_RATE_LIMIT_MAX_ATTEMPTS", 20))),
+        max(1, int(cfg.get("LOGIN_IP_RATE_LIMIT_WINDOW_SECONDS", LOGIN_WINDOW_SECONDS))),
+        max(1, int(cfg.get("LOGIN_IP_RATE_LIMIT_COOLDOWN_SECONDS", LOGIN_WINDOW_SECONDS))),
+    )
+
+
+def _cleanup_expired_rate_limits(db: sqlite3.Connection, now: float, max_window: int) -> None:
+    """Remove expired cooldown rows and stale unlocked rate-limit buckets."""
+    db.execute(
+        """
+        DELETE FROM login_rate_limits
+        WHERE (locked_until > 0 AND locked_until <= ?)
+           OR (locked_until <= 0 AND (? - window_started_at) >= ?);
+        """,
+        (now, now, max_window),
+    )
+
+
+def check_login_rate_limit(identifier: str, remote_addr: str) -> int | None:
+    """Return remaining Retry-After seconds if email+IP or IP cooldown is active, else None."""
+    email_key = f"{remote_addr}|{identifier.strip().lower()}"
+    _, email_win, _, _, ip_win, _ = _rate_limit_settings()
+    now = time.time()
+    db = get_db()
+
+    _cleanup_expired_rate_limits(db, now, max(email_win, ip_win))
+    rows = db.execute(
+        """
+        SELECT scope, bucket_key, window_started_at, locked_until
+        FROM login_rate_limits
+        WHERE (scope = 'email_ip' AND bucket_key = ?)
+           OR (scope = 'ip' AND bucket_key = ?);
+        """,
+        (email_key, remote_addr),
+    ).fetchall()
+
+    retry_after = 0
+    for row in rows:
+        locked_until = float(row["locked_until"])
+        if locked_until > now:
+            retry_after = max(retry_after, max(1, math.ceil(locked_until - now)))
+
+    db.commit()
+    return retry_after if retry_after > 0 else None
 
 
 def is_login_rate_limited(identifier: str, remote_addr: str) -> bool:
-    """Return True when failed login attempts exceed the threshold in the sliding window."""
-    key = f"{remote_addr}|{identifier.strip().lower()}"
-    now = time.time()
-    store = _attempt_store()
-    recent = [ts for ts in store.get(key, []) if now - ts < LOGIN_WINDOW_SECONDS]
-    if recent:
-        store[key] = recent
-    else:
-        store.pop(key, None)
-    return len(recent) >= MAX_FAILED_LOGINS
+    """Return True when either email+IP or per-IP cooldown is currently active."""
+    return check_login_rate_limit(identifier, remote_addr) is not None
+
+
+def _upsert_rate_limit_failure(
+    db: sqlite3.Connection,
+    scope: str,
+    bucket_key: str,
+    now: float,
+    max_attempts: int,
+    window_seconds: int,
+    cooldown_seconds: int,
+) -> None:
+    """Atomically advance failure count and start cooldown on reaching max_attempts."""
+    initial_lock = now + cooldown_seconds if max_attempts <= 1 else 0.0
+    db.execute(
+        """
+        INSERT INTO login_rate_limits (
+            scope, bucket_key, attempt_count, window_started_at, locked_until, updated_at
+        )
+        VALUES (?, ?, 1, ?, ?, ?)
+        ON CONFLICT(scope, bucket_key) DO UPDATE SET
+            attempt_count = CASE
+                WHEN login_rate_limits.locked_until > excluded.updated_at
+                    THEN login_rate_limits.attempt_count
+                WHEN (excluded.updated_at - login_rate_limits.window_started_at) >= ?
+                     OR (login_rate_limits.locked_until > 0 AND excluded.updated_at >= login_rate_limits.locked_until)
+                    THEN 1
+                ELSE login_rate_limits.attempt_count + 1
+            END,
+            window_started_at = CASE
+                WHEN login_rate_limits.locked_until > excluded.updated_at
+                    THEN login_rate_limits.window_started_at
+                WHEN (excluded.updated_at - login_rate_limits.window_started_at) >= ?
+                     OR (login_rate_limits.locked_until > 0 AND excluded.updated_at >= login_rate_limits.locked_until)
+                    THEN excluded.updated_at
+                ELSE login_rate_limits.window_started_at
+            END,
+            locked_until = CASE
+                WHEN login_rate_limits.locked_until > excluded.updated_at
+                    THEN login_rate_limits.locked_until
+                WHEN (
+                    CASE
+                        WHEN (excluded.updated_at - login_rate_limits.window_started_at) >= ?
+                             OR (login_rate_limits.locked_until > 0 AND excluded.updated_at >= login_rate_limits.locked_until)
+                            THEN 1
+                        ELSE login_rate_limits.attempt_count + 1
+                    END
+                ) >= ?
+                    THEN excluded.updated_at + ?
+                ELSE 0
+            END,
+            updated_at = excluded.updated_at;
+        """,
+        (
+            scope,
+            bucket_key,
+            now,
+            initial_lock,
+            now,
+            window_seconds,
+            window_seconds,
+            window_seconds,
+            max_attempts,
+            cooldown_seconds,
+        ),
+    )
 
 
 def record_failed_login(identifier: str, remote_addr: str) -> None:
-    """Record a failed login timestamp for throttling."""
-    key = f"{remote_addr}|{identifier.strip().lower()}"
+    """Persist failed login counters atomically for both email+IP and per-IP buckets."""
+    email_key = f"{remote_addr}|{identifier.strip().lower()}"
+    email_max, email_win, email_cd, ip_max, ip_win, ip_cd = _rate_limit_settings()
     now = time.time()
-    store = _attempt_store()
-    recent = [ts for ts in store.get(key, []) if now - ts < LOGIN_WINDOW_SECONDS]
-    recent.append(now)
-    store[key] = recent
+    db = get_db()
+    _cleanup_expired_rate_limits(db, now, max(email_win, ip_win))
+    _upsert_rate_limit_failure(db, "email_ip", email_key, now, email_max, email_win, email_cd)
+    _upsert_rate_limit_failure(db, "ip", remote_addr, now, ip_max, ip_win, ip_cd)
+    db.commit()
 
 
 def clear_failed_logins(identifier: str, remote_addr: str) -> None:
-    """Clear recorded failed login attempts upon successful sign-in."""
-    key = f"{remote_addr}|{identifier.strip().lower()}"
-    _attempt_store().pop(key, None)
+    """Clear only the email+IP failure counter upon sign-in, preserving the per-IP counter."""
+    email_key = f"{remote_addr}|{identifier.strip().lower()}"
+    db = get_db()
+    db.execute(
+        "DELETE FROM login_rate_limits WHERE scope = 'email_ip' AND bucket_key = ?;",
+        (email_key,),
+    )
+    db.commit()
 
 
 def _current_ua_hash() -> str:
@@ -140,7 +257,7 @@ def log_security_event(
         if resolved_actor is not None
         else (cohort or current_app.config["PORTAL_COHORT"])
     )
-    ip_address = (request.remote_addr or "unknown")[:64]
+    ip_address = get_client_ip()
 
     db = get_db()
     db.execute(
