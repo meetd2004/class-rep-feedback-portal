@@ -131,6 +131,18 @@ def create_app(test_config: dict[str, Any] | type[Config] | None = None) -> Flas
             404,
         )
 
+    @app.errorhandler(409)
+    def handle_conflict(_error: Exception) -> tuple[str, int]:
+        return (
+            render_template(
+                "error.html",
+                status_code=409,
+                title="Thread State Closed or Updated",
+                message="This action is not permitted in the feedback item's current status. Please refresh and try again.",
+            ),
+            409,
+        )
+
     @app.errorhandler(413)
     def handle_payload_too_large(_error: Exception) -> object:
         msg = "Uploaded files exceed the 5 MB total size limit."

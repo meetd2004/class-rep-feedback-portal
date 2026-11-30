@@ -240,6 +240,18 @@ def view_feedback(feedback_id: int) -> str:
 def add_response(feedback_id: int) -> object:
     """Post an official class rep response and optionally advance submission status."""
     feedback = get_authorized_feedback(feedback_id, g.user, require_rep_cohort=True)
+    if feedback["status"] == "Resolved":
+        log_security_event(
+            "REPLY_STATE_REJECTED",
+            "DENIED",
+            f"Rep reply rejected because ticket #{feedback_id} is Resolved.",
+            actor=g.user,
+            target_type="feedback",
+            target_id=feedback_id,
+            commit=True,
+        )
+        abort(409)
+
     cleaned_message, error = validate_response_input(request.form.get("message", ""))
 
     if error is not None:
@@ -262,21 +274,26 @@ def add_response(feedback_id: int) -> object:
 
     now = utc_now_iso()
     db = get_db()
-    db.execute(
+    insert_cursor = db.execute(
         """
-        INSERT INTO responses (feedback_id, rep_id, message, created_at)
-        VALUES (?, ?, ?, ?);
+        INSERT INTO responses (feedback_id, rep_id, author_role, message, created_at)
+        SELECT ?, ?, 'rep', ?, ?
+        FROM feedback
+        WHERE id = ? AND status = ? AND status IN ('New', 'In Review');
         """,
-        (feedback_id, g.user["id"], cleaned_message, now),
+        (feedback_id, g.user["id"], cleaned_message, now, feedback_id, feedback["status"]),
     )
+    if insert_cursor.rowcount == 0:
+        db.rollback()
+        abort(409)
 
     cursor = db.execute(
-        "UPDATE feedback SET status = ?, updated_at = ? WHERE id = ?;",
-        (new_status, now, feedback_id),
+        "UPDATE feedback SET status = ?, updated_at = ? WHERE id = ? AND status = ?;",
+        (new_status, now, feedback_id, feedback["status"]),
     )
     if cursor.rowcount == 0:
         db.rollback()
-        abort(403)
+        abort(409)
     log_security_event(
         "REP_RESPONSE_POSTED",
         "SUCCESS",

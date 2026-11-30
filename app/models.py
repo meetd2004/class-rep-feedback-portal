@@ -62,21 +62,24 @@ class FeedbackModel:
 
 @dataclass(frozen=True)
 class ResponseModel:
-    """Official class representative reply linked to a parent Feedback record."""
+    """Thread reply (official class rep response or student follow-up) linked to Feedback."""
 
     id: int
     feedback_id: int
     rep_id: int
+    author_role: str
     message: str
     created_at: str
 
     @classmethod
     def from_row(cls, row: sqlite3.Row) -> ResponseModel:
         """Map a SQLite response row into a domain record."""
+        role = row["author_role"] if "author_role" in row.keys() else "rep"
         return cls(
             id=int(row["id"]),
             feedback_id=int(row["feedback_id"]),
             rep_id=int(row["rep_id"]),
+            author_role=str(role),
             message=str(row["message"]),
             created_at=str(row["created_at"]),
         )

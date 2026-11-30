@@ -14,7 +14,12 @@ from app.security import hash_password
 def test_fresh_database_migration_creates_tables_and_indexes(tmp_path: Path) -> None:
     db_path = tmp_path / "fresh_schema.db"
     applied = run_migrations(db_path)
-    assert applied == ["001_initial_schema.sql", "002_attachments.sql", "003_audit_logs.sql"]
+    assert applied == [
+        "001_initial_schema.sql",
+        "002_attachments.sql",
+        "003_audit_logs.sql",
+        "004_student_followups.sql",
+    ]
 
     # Re-running migrations should be idempotent.
     assert run_migrations(db_path) == []
@@ -89,6 +94,24 @@ def test_database_check_constraints_reject_invalid_role_category_and_status(tmp_
                 """,
                 (uid, now, now),
             )
+
+        fid = conn.execute(
+            """
+            INSERT INTO feedback (author_id, cohort, title, category, description, status, created_at, updated_at)
+            VALUES (?, 'MSc Cybersecurity Group B', 'Valid Title', 'Lectures', 'Valid description text here.', 'In Review', ?, ?)
+            RETURNING id;
+            """,
+            (uid, now, now),
+        ).fetchone()["id"]
+
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute(
+                """
+                INSERT INTO responses (feedback_id, rep_id, author_role, message, created_at)
+                VALUES (?, ?, 'moderator', 'Invalid author role value.', ?);
+                """,
+                (fid, uid, now),
+            )
     finally:
         conn.close()
 
@@ -96,7 +119,12 @@ def test_database_check_constraints_reject_invalid_role_category_and_status(tmp_
 def test_reset_and_seed_db_produces_repeatable_fictional_dataset(tmp_path: Path) -> None:
     db_path = tmp_path / "repeatable_demo.db"
     applied_first = reset_and_seed_db(db_path, hash_password)
-    assert applied_first == ["001_initial_schema.sql", "002_attachments.sql", "003_audit_logs.sql"]
+    assert applied_first == [
+        "001_initial_schema.sql",
+        "002_attachments.sql",
+        "003_audit_logs.sql",
+        "004_student_followups.sql",
+    ]
 
     # Mutate database, then verify reset restores exact baseline counts.
     conn = connect_sqlite(db_path)
@@ -107,7 +135,12 @@ def test_reset_and_seed_db_produces_repeatable_fictional_dataset(tmp_path: Path)
         conn.close()
 
     applied_second = reset_and_seed_db(db_path, hash_password)
-    assert applied_second == ["001_initial_schema.sql", "002_attachments.sql", "003_audit_logs.sql"]
+    assert applied_second == [
+        "001_initial_schema.sql",
+        "002_attachments.sql",
+        "003_audit_logs.sql",
+        "004_student_followups.sql",
+    ]
 
     conn = connect_sqlite(db_path)
     try:

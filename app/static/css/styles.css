@@ -2090,6 +2090,32 @@ input[type="file"] {
     vertical-align: middle;
 }
 
+.response-item-student {
+    border-left: 3px solid #2563eb;
+    background: #f8fafc;
+}
+
+.response-item-rep {
+    border-left: 3px solid #4f46e5;
+}
+
+.followup-section {
+    margin-top: 1.4rem;
+    padding-top: 1.2rem;
+    border-top: 1px solid var(--border);
+}
+
+.followup-section h3 {
+    margin: 0 0 0.35rem 0;
+    font-size: 1rem;
+}
+
+.followup-state-note {
+    margin-top: 1.1rem;
+    padding-top: 0.9rem;
+    border-top: 1px solid var(--border);
+}
+
 @media (max-width: 900px) {
     .admin-shell {
         grid-template-columns: 1fr;

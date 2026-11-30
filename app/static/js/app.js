@@ -1315,19 +1315,20 @@ document.addEventListener("DOMContentLoaded", () => {
             responseEmpty.hidden = true;
 
             responses.forEach((resp) => {
+                const isStudent = resp.author_role === "student";
                 const card = document.createElement("div");
-                card.className = "response-item";
+                card.className = "response-item " + (isStudent ? "response-item-student" : "response-item-rep");
 
                 const meta = document.createElement("div");
                 meta.className = "response-meta";
 
                 const nameEl = document.createElement("strong");
-                nameEl.textContent = resp.rep_name;
+                nameEl.textContent = resp.author_name || resp.rep_name;
                 meta.appendChild(nameEl);
 
                 const badge = document.createElement("span");
-                badge.className = "role-pill role-rep";
-                badge.textContent = "Class Rep";
+                badge.className = "role-pill " + (isStudent ? "role-student" : "role-rep");
+                badge.textContent = isStudent ? "Student" : "Class Rep";
                 meta.appendChild(badge);
 
                 const ts = document.createElement("span");
@@ -1382,6 +1383,19 @@ document.addEventListener("DOMContentLoaded", () => {
 
                 updateDetailStepper(data.status);
                 renderDetailResponses(Array.isArray(data.responses) ? data.responses : []);
+
+                const followupSection = document.getElementById("student-followup-section");
+                const followupNote = document.getElementById("student-followup-note");
+                if (followupSection && followupNote) {
+                    const canFollowUp = data.status === "In Review";
+                    followupSection.hidden = !canFollowUp;
+                    followupNote.hidden = canFollowUp;
+                    if (data.status === "Resolved") {
+                        followupNote.textContent = "This submission is marked Resolved. The thread is closed to new replies.";
+                    } else if (data.status === "New") {
+                        followupNote.textContent = "Follow-up replies open once a class representative begins reviewing this submission.";
+                    }
+                }
 
                 if (data.status !== "New" && studentActions) {
                     const lockedSpan = document.createElement("span");

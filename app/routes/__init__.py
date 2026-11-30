@@ -20,7 +20,8 @@ def render_feedback_detail(feedback_id: int, *, require_rep_cohort: bool = False
             r.id,
             r.message,
             r.created_at,
-            u.full_name AS rep_name
+            r.author_role,
+            u.full_name AS author_name
         FROM responses AS r
         JOIN users AS u ON u.id = r.rep_id
         WHERE r.feedback_id = ?

@@ -30,6 +30,7 @@ from app.security import (
     remove_stored_attachment_files,
     role_required,
     validate_feedback_input,
+    validate_response_input,
     validate_uploaded_attachments,
 )
 
@@ -322,15 +323,82 @@ def view_feedback(feedback_id: int) -> str:
     return render_feedback_detail(feedback_id)
 
 
+@student_bp.route("/feedback/<int:feedback_id>/reply", methods=["POST"])
+@role_required("student")
+def add_reply(feedback_id: int) -> object:
+    """Allow the feedback author to post a follow-up reply while status is 'In Review'."""
+    feedback = get_authorized_feedback(feedback_id, g.user)
+    if feedback["status"] != "In Review":
+        log_security_event(
+            "REPLY_STATE_REJECTED",
+            "DENIED",
+            f"Student follow-up rejected because ticket #{feedback_id} is in status {feedback['status']}.",
+            actor=g.user,
+            target_type="feedback",
+            target_id=feedback_id,
+            commit=True,
+        )
+        abort(409)
+
+    cleaned_message, error = validate_response_input(request.form.get("message", ""))
+    if error is not None:
+        flash(error, "danger")
+        return render_feedback_detail(feedback_id), 400
+
+    now = utc_now_iso()
+    db = get_db()
+    # Atomic state check prevents leaving a reply if the ticket was concurrently resolved.
+    insert_cursor = db.execute(
+        """
+        INSERT INTO responses (feedback_id, rep_id, author_role, message, created_at)
+        SELECT ?, ?, 'student', ?, ?
+        FROM feedback
+        WHERE id = ? AND author_id = ? AND cohort = ? AND status = 'In Review';
+        """,
+        (
+            feedback_id,
+            g.user["id"],
+            cleaned_message,
+            now,
+            feedback_id,
+            g.user["id"],
+            g.user["cohort"],
+        ),
+    )
+    if insert_cursor.rowcount == 0:
+        db.rollback()
+        abort(409)
+
+    update_cursor = db.execute(
+        "UPDATE feedback SET updated_at = ? WHERE id = ? AND author_id = ? AND status = 'In Review';",
+        (now, feedback_id, g.user["id"]),
+    )
+    if update_cursor.rowcount == 0:
+        db.rollback()
+        abort(409)
+
+    log_security_event(
+        "STUDENT_FOLLOWUP_POSTED",
+        "SUCCESS",
+        f"Student posted a follow-up reply on ticket #{feedback_id}.",
+        actor=g.user,
+        target_type="feedback",
+        target_id=feedback_id,
+    )
+    db.commit()
+    flash("Your follow-up reply has been added to the thread.", "success")
+    return redirect(url_for("student.view_feedback", feedback_id=feedback_id))
+
+
 @student_bp.route("/feedback/<int:feedback_id>/live")
 @login_required
 def feedback_live_api(feedback_id: int) -> object:
-    """Return live status and official responses for an authorized feedback submission."""
+    """Return live status and conversation replies for an authorized feedback submission."""
     feedback = get_authorized_feedback(feedback_id, g.user)
     db = get_db()
     rows = db.execute(
         """
-        SELECT r.id, r.message, r.created_at, u.full_name AS rep_name
+        SELECT r.id, r.message, r.created_at, r.author_role, u.full_name AS author_name
         FROM responses AS r
         JOIN users AS u ON u.id = r.rep_id
         WHERE r.feedback_id = ?
@@ -348,7 +416,9 @@ def feedback_live_api(feedback_id: int) -> object:
             "responses": [
                 {
                     "id": int(row["id"]),
-                    "rep_name": row["rep_name"],
+                    "author_name": row["author_name"],
+                    "author_role": row["author_role"],
+                    "rep_name": row["author_name"],
                     "message": row["message"],
                     "created_at": row["created_at"],
                 }

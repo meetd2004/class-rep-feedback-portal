@@ -95,15 +95,19 @@
         </article>
 
         <section class="card responses-card">
-            <h2>Official Responses ({{ responses|length }})</h2>
+            <h2>Conversation Thread ({{ responses|length }})</h2>
 
             {% if responses %}
                 <div class="response-list">
                     {% for resp in responses %}
-                        <div class="response-item">
+                        <div class="response-item {{ 'response-item-student' if resp.author_role == 'student' else 'response-item-rep' }}">
                             <div class="response-meta">
-                                <strong>{{ resp.rep_name }}</strong>
-                                <span class="role-pill role-rep">Class Rep Admin</span>
+                                <strong>{{ resp.author_name }}</strong>
+                                {% if resp.author_role == 'student' %}
+                                    <span class="role-pill role-student">Student</span>
+                                {% else %}
+                                    <span class="role-pill role-rep">Class Rep</span>
+                                {% endif %}
                                 <span class="muted">{{ resp.created_at }}</span>
                             </div>
                             <p class="response-text">{{ resp.message }}</p>
@@ -112,7 +116,7 @@
                 </div>
             {% else %}
                 <div class="empty-state compact">
-                    <p class="muted">No responses posted yet.</p>
+                    <p class="muted">No messages in this thread yet.</p>
                 </div>
             {% endif %}
         </section>
@@ -143,49 +147,53 @@
 
         <div class="card">
             <h2>Reply to Student</h2>
-            <p class="muted">
-                {% if feedback.status == 'New' %}
-                    Posting a response automatically updates status to <strong>In Review</strong>.
-                {% else %}
-                    Your reply will be visible to {{ feedback.author_name }}.
-                {% endif %}
-            </p>
+            {% if feedback.status == 'Resolved' %}
+                <p class="muted">This ticket is marked <strong>Resolved</strong>. The thread is closed to new replies.</p>
+            {% else %}
+                <p class="muted">
+                    {% if feedback.status == 'New' %}
+                        Posting a response automatically updates status to <strong>In Review</strong>.
+                    {% else %}
+                        Your reply will be visible to {{ feedback.author_name }}.
+                    {% endif %}
+                </p>
 
-            <form action="{{ url_for('rep.add_response', feedback_id=feedback.id) }}" method="post" class="stack-form admin-form-top" novalidate>
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                {% if allowed_next_statuses %}
+                <form action="{{ url_for('rep.add_response', feedback_id=feedback.id) }}" method="post" class="stack-form admin-form-top" novalidate>
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    {% if allowed_next_statuses %}
+                        <div class="form-group">
+                            <label for="target_status">Status After Reply</label>
+                            <select id="target_status" name="target_status">
+                                {% if feedback.status != 'New' %}
+                                    <option value="{{ feedback.status }}" selected>Keep {{ feedback.status }}</option>
+                                {% endif %}
+                                {% for next_status in allowed_next_statuses %}
+                                    <option value="{{ next_status }}" {{ 'selected' if feedback.status == 'New' and next_status == 'In Review' else '' }}>
+                                        {{ next_status }}
+                                    </option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    {% endif %}
                     <div class="form-group">
-                        <label for="target_status">Status After Reply</label>
-                        <select id="target_status" name="target_status">
-                            {% if feedback.status != 'New' %}
-                                <option value="{{ feedback.status }}" selected>Keep {{ feedback.status }}</option>
-                            {% endif %}
-                            {% for next_status in allowed_next_statuses %}
-                                <option value="{{ next_status }}" {{ 'selected' if feedback.status == 'New' and next_status == 'In Review' else '' }}>
-                                    {{ next_status }}
-                                </option>
-                            {% endfor %}
-                        </select>
+                        <label for="message">Response <span class="required">*</span></label>
+                        <textarea
+                            id="message"
+                            name="message"
+                            rows="5"
+                            maxlength="1500"
+                            data-char-count="response-counter"
+                            aria-describedby="response-counter"
+                            placeholder="Write an update or resolution note..."
+                            required
+                        ></textarea>
+                        <div class="field-meta">
+                            <span class="muted" id="response-counter">0 / 1500 characters</span>
+                        </div>
                     </div>
-                {% endif %}
-                <div class="form-group">
-                    <label for="message">Response <span class="required">*</span></label>
-                    <textarea
-                        id="message"
-                        name="message"
-                        rows="5"
-                        maxlength="1500"
-                        data-char-count="response-counter"
-                        aria-describedby="response-counter"
-                        placeholder="Write an update or resolution note..."
-                        required
-                    ></textarea>
-                    <div class="field-meta">
-                        <span class="muted" id="response-counter">0 / 1500 characters</span>
-                    </div>
-                </div>
-                <button type="submit" class="btn btn-primary btn-full">Post Response</button>
-            </form>
+                    <button type="submit" class="btn btn-primary btn-full">Post Response</button>
+                </form>
+            {% endif %}
         </div>
     </aside>
 </div>
@@ -264,14 +272,18 @@
             </article>
 
             <section class="card responses-card">
-                <h2>Class Rep Responses (<span data-detail-reply-count>{{ responses|length }}</span>)</h2>
+                <h2>Conversation Thread (<span data-detail-reply-count>{{ responses|length }}</span>)</h2>
 
                 <div class="response-list" id="detail-response-list" {% if not responses %}hidden{% endif %}>
                     {% for resp in responses %}
-                        <div class="response-item">
+                        <div class="response-item {{ 'response-item-student' if resp.author_role == 'student' else 'response-item-rep' }}">
                             <div class="response-meta">
-                                <strong>{{ resp.rep_name }}</strong>
-                                <span class="role-pill role-rep">Class Rep</span>
+                                <strong>{{ resp.author_name }}</strong>
+                                {% if resp.author_role == 'student' %}
+                                    <span class="role-pill role-student">Student</span>
+                                {% else %}
+                                    <span class="role-pill role-rep">Class Rep</span>
+                                {% endif %}
                                 <span class="muted">{{ resp.created_at }}</span>
                             </div>
                             <p class="response-text">{{ resp.message }}</p>
@@ -280,8 +292,49 @@
                 </div>
 
                 <div class="empty-state compact" id="detail-response-empty" {% if responses %}hidden{% endif %}>
-                    <p class="muted">No responses yet. Your Group B class rep will review this ticket shortly.</p>
+                    <p class="muted">No messages yet. Your class rep will review this ticket shortly.</p>
                 </div>
+
+                {% if feedback.author_id == g.user.id %}
+                    <div id="student-followup-section" class="followup-section" {% if feedback.status != 'In Review' %}hidden{% endif %}>
+                        <h3>Post a Follow-Up Reply</h3>
+                        <p class="muted">Add clarification or follow-up details while this submission is under review. Follow-up replies do not change the ticket status or unlock edits.</p>
+                        <form
+                            action="{{ url_for('student.add_reply', feedback_id=feedback.id) }}"
+                            method="post"
+                            class="stack-form admin-form-top"
+                            id="student-followup-form"
+                            novalidate
+                        >
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <div class="form-group">
+                                <label for="student-reply-message">Follow-Up Message <span class="required">*</span></label>
+                                <textarea
+                                    id="student-reply-message"
+                                    name="message"
+                                    rows="4"
+                                    maxlength="1500"
+                                    data-char-count="student-reply-counter"
+                                    aria-describedby="student-reply-counter"
+                                    placeholder="Share extra context or respond to your class rep..."
+                                    required
+                                ></textarea>
+                                <div class="field-meta">
+                                    <span class="muted" id="student-reply-counter">0 / 1500 characters</span>
+                                </div>
+                            </div>
+                            <button type="submit" class="btn btn-primary">Send Follow-Up Reply</button>
+                        </form>
+                    </div>
+
+                    <p class="muted followup-state-note" id="student-followup-note" {% if feedback.status == 'In Review' %}hidden{% endif %}>
+                        {% if feedback.status == 'New' %}
+                            Follow-up replies open once a class representative begins reviewing this submission.
+                        {% else %}
+                            This submission is marked <strong>Resolved</strong>. The thread is closed to new replies.
+                        {% endif %}
+                    </p>
+                {% endif %}
             </section>
         </div>
 
