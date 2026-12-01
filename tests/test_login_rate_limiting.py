@@ -46,6 +46,9 @@ def test_email_ip_cooldown_retry_after_expiry_and_session_persistence(
     blocked = _post_login(client, "aoife.brennan@nci-demo.example", "StudentDemo!2026")
     assert blocked.status_code == 429
     assert blocked.headers.get("Retry-After") == "290"
+    blocked_html = blocked.get_data(as_text=True)
+    assert 'data-retry-after="290"' in blocked_html
+    assert "04:50" in blocked_html
     assert verify_calls["count"] == 0
 
     # Changing browser session (new client) or spoofing X-Forwarded-For does not reset cooldown.

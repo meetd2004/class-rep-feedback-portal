@@ -94,7 +94,24 @@
                     </div>
 
                     {% if error_message %}
-                        <div class="alert alert-danger" role="alert">{{ error_message }}</div>
+                        <div
+                            class="alert alert-danger"
+                            role="alert"
+                            {% if retry_after_seconds %}
+                                id="login-cooldown-alert"
+                                data-retry-after="{{ retry_after_seconds }}"
+                            {% endif %}
+                        >
+                            <div>{{ error_message }}</div>
+                            {% if retry_after_seconds %}
+                                <div class="cooldown-timer-row">
+                                    <span>Try again in </span>
+                                    <strong id="login-cooldown-countdown" class="cooldown-countdown">
+                                        {{ '%02d:%02d' % (retry_after_seconds // 60, retry_after_seconds % 60) }}
+                                    </strong>
+                                </div>
+                            {% endif %}
+                        </div>
                     {% endif %}
 
                     <form id="login-form" action="{{ url_for('auth.login') }}" method="post" class="stack-form" novalidate>

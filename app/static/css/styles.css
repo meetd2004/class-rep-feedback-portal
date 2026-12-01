@@ -2116,6 +2116,23 @@ input[type="file"] {
     border-top: 1px solid var(--border);
 }
 
+.cooldown-timer-row {
+    margin-top: 0.45rem;
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.88rem;
+}
+
+.cooldown-countdown {
+    font-family: Consolas, Monaco, monospace;
+    font-variant-numeric: tabular-nums;
+    padding: 0.14rem 0.48rem;
+    border-radius: 6px;
+    background: rgba(185, 28, 28, 0.12);
+    color: #991b1b;
+}
+
 @media (max-width: 900px) {
     .admin-shell {
         grid-template-columns: 1fr;

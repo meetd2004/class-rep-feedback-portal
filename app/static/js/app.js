@@ -471,6 +471,34 @@ document.addEventListener("DOMContentLoaded", () => {
         });
     }
 
+    // 7.55 Login Cooldown Countdown Timer (HTTP 429 Retry-After display)
+    const cooldownAlert = document.getElementById("login-cooldown-alert");
+    const cooldownText = document.getElementById("login-cooldown-countdown");
+    if (cooldownAlert && cooldownText) {
+        let remaining = parseInt(cooldownAlert.getAttribute("data-retry-after") || "0", 10) || 0;
+        const formatTimer = (secs) => {
+            const safe = Math.max(0, secs);
+            const mins = String(Math.floor(safe / 60)).padStart(2, "0");
+            const remSecs = String(safe % 60).padStart(2, "0");
+            return `${mins}:${remSecs}`;
+        };
+
+        cooldownText.textContent = formatTimer(remaining);
+        if (remaining > 0) {
+            const intervalId = window.setInterval(() => {
+                remaining -= 1;
+                if (remaining <= 0) {
+                    window.clearInterval(intervalId);
+                    cooldownAlert.classList.remove("alert-danger");
+                    cooldownAlert.classList.add("alert-info");
+                    cooldownAlert.textContent = "Cooldown finished. You may try signing in again.";
+                    return;
+                }
+                cooldownText.textContent = formatTimer(remaining);
+            }, 1000);
+        }
+    }
+
     // 7.6 Auth Mode Switcher (Sign In <-> Create Account) & Registration Validation
     const authTabs = document.querySelectorAll("[data-auth-tab]");
     const switchAuthButtons = document.querySelectorAll("[data-switch-auth]");

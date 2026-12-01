@@ -61,6 +61,7 @@ def _render_auth_page(
     reg_data: dict[str, str] | None = None,
     reg_error_message: str | None = None,
     reg_errors: dict[str, str] | None = None,
+    retry_after_seconds: int | None = None,
     status_code: int = 200,
 ) -> tuple[str, int]:
     """Render the landing/auth page supporting both Sign In and Create Account views."""
@@ -74,6 +75,7 @@ def _render_auth_page(
             reg_data=reg_data or {"full_name": "", "email": "", "cohort": ""},
             reg_error_message=reg_error_message,
             reg_errors=reg_errors or {},
+            retry_after_seconds=retry_after_seconds,
             cohort=current_app.config["PORTAL_COHORT"],
             allowed_cohorts=current_app.config["ALLOWED_COHORTS"],
         ),
@@ -112,6 +114,7 @@ def login() -> object:
                 email_value=email_value,
                 error_message="Too many failed sign-in attempts. Please wait a few minutes and try again.",
                 field_errors={},
+                retry_after_seconds=retry_after,
                 status_code=429,
             )
             response = make_response(html, 429)
