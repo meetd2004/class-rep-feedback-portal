@@ -572,7 +572,7 @@ def delete_feedback(feedback_id: int) -> object:
 @student_bp.route("/attachments/<int:attachment_id>")
 @login_required
 def serve_attachment(attachment_id: int) -> object:
-    """Serve an uploaded file or image only to authorized ticket owner or Group B rep."""
+    """Serve an uploaded file or image only to authorized ticket owner or Group A & B class rep."""
     db = get_db()
     attachment = db.execute(
         """

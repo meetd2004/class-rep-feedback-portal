@@ -49,7 +49,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const topicData = {
         lectures: {
             title: "Lectures & Session Delivery",
-            desc: "Report pacing issues, recording audio/video problems, or requests for extra worked examples across Group B modules.",
+            desc: "Report pacing issues, recording audio/video problems, or requests for extra worked examples across Group A and Group B modules.",
         },
         assessments: {
             title: "Assessments & Coursework",
@@ -95,7 +95,7 @@ document.addEventListener("DOMContentLoaded", () => {
             badgeClass: "status-pill status-new",
             progressClass: "workflow-progress-fill stage-1",
             title: "Submitted & Editable by Author",
-            desc: "Newly created feedback is immediately routed to Group B class representatives while remaining private to the author and reps.",
+            desc: "Newly created feedback is immediately routed to your Group A and Group B class representative while remaining private to the author and rep admin.",
             rules: [
                 "Author can edit details or delete the submission",
                 "Invisible to all other students in the cohort",
