@@ -107,11 +107,11 @@ document.addEventListener("DOMContentLoaded", () => {
             badgeClass: "status-pill status-in-review",
             progressClass: "workflow-progress-fill stage-2",
             title: "Under Class Rep Investigation",
-            desc: "Once a class rep responds or starts triage, the submission advances to In Review and locks against retroactive student edits.",
+            desc: "Once a class rep responds or starts triage, the submission advances to In Review and opens a two-way reply thread while locking edits.",
             rules: [
                 "Student editing and deletion are locked for audit integrity",
-                "Class rep replies appear immediately on the author's thread",
-                "Filterable by topic and status in the rep queue",
+                "Owning student and class rep can exchange follow-up replies in the thread",
+                "Student replies keep status In Review without unlocking original edits",
             ],
         },
         resolved: {
@@ -121,9 +121,9 @@ document.addEventListener("DOMContentLoaded", () => {
             title: "Action Completed & Documented",
             desc: "The issue or suggestion has been addressed and closed with official class representative notes visible to the author.",
             rules: [
-                "Full reply history remains accessible to author and reps",
+                "Full reply history remains accessible to author and rep",
+                "New replies are closed for both students and reps once resolved",
                 "Cannot revert backward to New once resolved",
-                "Preserves a transparent record of cohort outcomes",
             ],
         },
     };
