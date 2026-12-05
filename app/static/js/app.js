@@ -644,10 +644,11 @@ document.addEventListener("DOMContentLoaded", () => {
         updateCount();
     });
 
-    // 9. Class Rep Admin Console Live Ticket Sync
+    // 9. Class Rep Admin Console Live Ticket Sync (only enabled when poll URL is configured)
     const adminShell = document.getElementById("admin-shell");
-    if (adminShell) {
-        const pollUrl = adminShell.getAttribute("data-rep-poll-url");
+    const adminPollUrl = adminShell ? adminShell.getAttribute("data-rep-poll-url") : null;
+    if (adminShell && adminPollUrl) {
+        const pollUrl = adminPollUrl;
         const csrfMeta = document.querySelector('meta[name="csrf-token"]');
         const csrfToken = csrfMeta ? csrfMeta.getAttribute("content") || "" : "";
         const queueCard = document.getElementById("rep-queue-card");

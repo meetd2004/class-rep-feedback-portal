@@ -11,11 +11,7 @@
 <body class="{{ 'theme-admin' if g.user and g.user.role == 'rep' else 'theme-student' }}">
     <a href="#main-content" class="skip-link">Skip to main content</a>
     {% if g.user and g.user.role == 'rep' %}
-    <div
-        class="admin-shell"
-        id="admin-shell"
-        data-rep-poll-url="{{ url_for('rep.queue_summary_api') }}"
-    >
+    <div class="admin-shell" id="admin-shell">
         <aside class="admin-sidebar" aria-label="Admin Navigation">
             <div class="admin-sidebar-top">
                 <a href="{{ url_for('rep.dashboard') }}" class="brand">
@@ -136,21 +132,10 @@
                         <span class="admin-env-badge">Representative Management Console</span>
                         <span class="muted">MSc Cybersecurity · Group A &amp; Group B</span>
                     </div>
-                    <div class="live-sync-pill" id="live-sync-status">
-                        <span class="live-dot" aria-hidden="true"></span>
-                        <span>Live Sync Active</span>
-                    </div>
                 </div>
             </header>
 
             <main class="admin-main" id="main-content">
-                <div id="admin-live-alert" class="alert alert-info admin-live-alert" role="status" hidden>
-                    <div id="admin-live-alert-text"></div>
-                    <div class="admin-live-alert-actions">
-                        <a href="#" id="admin-live-alert-link" class="btn btn-primary btn-sm">Open Ticket</a>
-                        <button type="button" id="admin-live-alert-dismiss" class="alert-close" aria-label="Dismiss alert">&times;</button>
-                    </div>
-                </div>
 
                 {% with messages = get_flashed_messages(with_categories=true) %}
                     {% if messages %}
