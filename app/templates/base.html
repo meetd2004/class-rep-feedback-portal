@@ -92,6 +92,19 @@
                 </div>
 
                 <div class="admin-nav-section">
+                    <span class="admin-nav-heading">Directory</span>
+                    <nav class="admin-nav">
+                        <a
+                            href="{{ url_for('rep.users_directory') }}"
+                            class="admin-nav-link {{ 'active' if request.endpoint == 'rep.users_directory' else '' }}"
+                        >
+                            <span>Total Users</span>
+                            <span class="sidebar-count" data-sidebar-count="users_total">{{ rep_sidebar_counts.users_total if rep_sidebar_counts else 0 }}</span>
+                        </a>
+                    </nav>
+                </div>
+
+                <div class="admin-nav-section">
                     <span class="admin-nav-heading">Security</span>
                     <nav class="admin-nav">
                         <a

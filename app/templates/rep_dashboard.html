@@ -29,6 +29,10 @@
         <span class="stat-label">Resolved</span>
         <strong class="stat-value stat-resolved" data-stat-count="Resolved">{{ counts['Resolved'] }}</strong>
     </a>
+    <a href="{{ url_for('rep.users_directory') }}" class="stat-card stat-link">
+        <span class="stat-label">Total Users</span>
+        <strong class="stat-value" data-stat-count="users_total">{{ counts.users_total }}</strong>
+    </a>
 </section>
 
 <section

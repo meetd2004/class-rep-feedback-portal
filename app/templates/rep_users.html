@@ -1,0 +1,131 @@
+{% extends "base.html" %}
+{% block title %}Users Directory · RepDesk Admin{% endblock %}
+
+{% block content %}
+<section class="page-head">
+    <div>
+        <span class="eyebrow">MSc Cybersecurity · Group A &amp; Group B</span>
+        <h1>Total Users</h1>
+        <p class="muted">
+            Overview of registered student accounts and Class Representative administrators across the portal.
+        </p>
+    </div>
+</section>
+
+<section class="stats-grid" aria-label="User Directory Summary">
+    <a href="{{ url_for('rep.users_directory') }}" class="stat-card stat-link {{ 'stat-active' if not selected_role and not selected_cohort else '' }}">
+        <span class="stat-label">Total Users</span>
+        <strong class="stat-value">{{ counts.total }}</strong>
+    </a>
+    <a href="{{ url_for('rep.users_directory', role='student') }}" class="stat-card stat-link {{ 'stat-active' if selected_role == 'student' and not selected_cohort else '' }}">
+        <span class="stat-label">Students</span>
+        <strong class="stat-value stat-new">{{ counts.student }}</strong>
+    </a>
+    {% for coh in cohorts %}
+        <a href="{{ url_for('rep.users_directory', role='student', cohort=coh) }}" class="stat-card stat-link {{ 'stat-active' if selected_cohort == coh else '' }}">
+            <span class="stat-label">{{ 'Group A Students' if coh.endswith('Group A') else 'Group B Students' }}</span>
+            <strong class="stat-value">{{ counts.cohorts.get(coh, 0) }}</strong>
+        </a>
+    {% endfor %}
+    <a href="{{ url_for('rep.users_directory', role='rep') }}" class="stat-card stat-link {{ 'stat-active' if selected_role == 'rep' else '' }}">
+        <span class="stat-label">Class Rep Admins</span>
+        <strong class="stat-value stat-resolved">{{ counts.rep }}</strong>
+    </a>
+</section>
+
+<section class="card table-card">
+    <form action="{{ url_for('rep.users_directory') }}" method="get" class="filter-bar">
+        <div class="filter-group filter-search">
+            <label for="q">Search</label>
+            <input
+                id="q"
+                name="q"
+                type="search"
+                maxlength="80"
+                value="{{ search_query }}"
+                placeholder="Search full name or email..."
+            >
+        </div>
+
+        <div class="filter-group">
+            <label for="role">Role</label>
+            <select id="role" name="role">
+                <option value="">All Roles</option>
+                <option value="student" {{ 'selected' if selected_role == 'student' else '' }}>Student</option>
+                <option value="rep" {{ 'selected' if selected_role == 'rep' else '' }}>Class Rep Admin</option>
+            </select>
+        </div>
+
+        <div class="filter-group">
+            <label for="cohort">Group</label>
+            <select id="cohort" name="cohort">
+                <option value="">All Groups</option>
+                {% for coh in cohorts %}
+                    <option value="{{ coh }}" {{ 'selected' if selected_cohort == coh else '' }}>
+                        {{ 'Group A' if coh.endswith('Group A') else 'Group B' }}
+                    </option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="filter-actions">
+            <button type="submit" class="btn btn-primary">Apply</button>
+            {% if selected_role or selected_cohort or search_query %}
+                <a href="{{ url_for('rep.users_directory') }}" class="btn btn-secondary">Clear</a>
+            {% endif %}
+        </div>
+    </form>
+
+    {% if selected_role or selected_cohort or search_query %}
+        <div class="filter-summary">
+            <span class="muted">Showing <strong>{{ users|length }}</strong> of {{ counts.total }} registered users</span>
+        </div>
+    {% endif %}
+
+    {% if users %}
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Full Name</th>
+                        <th>Email</th>
+                        <th>Role</th>
+                        <th>Group</th>
+                        <th>Submissions</th>
+                        <th>Joined (UTC)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for account in users %}
+                    <tr>
+                        <td><span class="ticket-id-badge">#{{ account.id }}</span></td>
+                        <td><strong>{{ account.full_name }}</strong></td>
+                        <td class="muted">{{ account.email }}</td>
+                        <td>
+                            <span class="role-pill {{ 'role-rep' if account.role == 'rep' else 'role-student' }}">
+                                {{ 'Class Rep Admin' if account.role == 'rep' else 'Student' }}
+                            </span>
+                        </td>
+                        <td>
+                            {% if account.role == 'rep' %}
+                                <span class="muted">All Groups</span>
+                            {% else %}
+                                <span class="cohort-tag">{{ 'Group A' if account.cohort.endswith('Group A') else 'Group B' }}</span>
+                            {% endif %}
+                        </td>
+                        <td>{{ account.ticket_count }}</td>
+                        <td class="muted nowrap">{{ account.created_at }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <div class="empty-state">
+            <h2>No matching users</h2>
+            <p class="muted">No user accounts matched the selected role, group, or search filter.</p>
+        </div>
+    {% endif %}
+</section>
+{% endblock %}

@@ -60,6 +60,9 @@ def get_rep_queue_counts() -> dict[str, Any]:
         if row["cohort"] in counts["cohorts"]:
             counts["cohorts"][row["cohort"]] = int(row["cnt"])
 
+    user_row = db.execute("SELECT COUNT(*) AS cnt FROM users;").fetchone()
+    counts["users_total"] = int(user_row["cnt"]) if user_row else 0
+
     return counts
 
 
@@ -407,4 +410,90 @@ def audit_log() -> str:
         event_types=event_types,
         selected_outcome=selected_outcome,
         selected_event=selected_event,
+    )
+
+
+@rep_bp.route("/users")
+@role_required("rep")
+def users_directory() -> str:
+    """Display registered user totals and non-sensitive directory details for Class Rep Admins."""
+    allowed_cohorts = current_app.config["ALLOWED_COHORTS"]
+    selected_role = request.args.get("role", "").strip().lower()
+    if selected_role not in {"student", "rep"}:
+        selected_role = ""
+
+    selected_cohort = request.args.get("cohort", "").strip()
+    if selected_cohort not in allowed_cohorts:
+        selected_cohort = ""
+
+    search_query = request.args.get("q", "").strip()[:80]
+    like_pattern = f"%{_escape_like(search_query.lower())}%" if search_query else ""
+
+    db = get_db()
+    users = db.execute(
+        """
+        SELECT
+            u.id,
+            u.full_name,
+            u.email,
+            u.role,
+            u.cohort,
+            u.created_at,
+            (SELECT COUNT(*) FROM feedback AS f WHERE f.author_id = u.id) AS ticket_count
+        FROM users AS u
+        WHERE (? = '' OR u.role = ?)
+          AND (? = '' OR u.cohort = ?)
+          AND (
+              ? = ''
+              OR lower(u.full_name) LIKE ? ESCAPE '\\'
+              OR lower(u.email) LIKE ? ESCAPE '\\'
+          )
+        ORDER BY
+            CASE u.role WHEN 'rep' THEN 0 ELSE 1 END,
+            u.id ASC;
+        """,
+        (
+            selected_role,
+            selected_role,
+            selected_cohort,
+            selected_cohort,
+            search_query,
+            like_pattern,
+            like_pattern,
+        ),
+    ).fetchall()
+
+    role_rows = db.execute(
+        "SELECT role, COUNT(*) AS cnt FROM users GROUP BY role;"
+    ).fetchall()
+    cohort_rows = db.execute(
+        "SELECT cohort, COUNT(*) AS cnt FROM users WHERE role = 'student' GROUP BY cohort;"
+    ).fetchall()
+
+    counts: dict[str, Any] = {
+        "total": 0,
+        "student": 0,
+        "rep": 0,
+        "cohorts": {coh: 0 for coh in allowed_cohorts},
+    }
+    for row in role_rows:
+        role_name = str(row["role"])
+        cnt = int(row["cnt"])
+        if role_name in {"student", "rep"}:
+            counts[role_name] = cnt
+        counts["total"] += cnt
+
+    for row in cohort_rows:
+        coh_name = str(row["cohort"])
+        if coh_name in counts["cohorts"]:
+            counts["cohorts"][coh_name] = int(row["cnt"])
+
+    return render_template(
+        "rep_users.html",
+        users=users,
+        counts=counts,
+        cohorts=allowed_cohorts,
+        selected_role=selected_role,
+        selected_cohort=selected_cohort,
+        search_query=search_query,
     )

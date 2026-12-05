@@ -360,3 +360,39 @@ def test_student_submission_raises_live_ticket_in_admin_queue_and_sidebar_views(
     )
     assert triage_resp.status_code == 200
     assert "Submission status updated to In Review." in triage_resp.get_data(as_text=True)
+
+
+def test_rep_users_directory_shows_totals_filters_and_enforces_rbac(client) -> None:
+    # Unauthenticated access redirects to login
+    anon = client.get("/rep/users")
+    assert anon.status_code == 302
+    assert anon.headers["Location"].endswith("/login")
+
+    # Students must receive 403 Forbidden
+    login_as(client, "aoife.brennan@nci-demo.example", "StudentDemo!2026")
+    forbidden = client.get("/rep/users")
+    assert forbidden.status_code == 403
+    logout_tok = extract_csrf_token(client.get("/student/dashboard").get_data(as_text=True))
+    client.post("/logout", data={"csrf_token": logout_tok})
+
+    # Class Rep Admin sees Total Users on dashboard, sidebar, and /rep/users directory
+    login_as(client, "niamh.gallagher@nci-demo.example", "RepDemo!2026")
+    dash_html = client.get("/rep/dashboard").get_data(as_text=True)
+    assert "Total Users" in dash_html
+    assert "/rep/users" in dash_html
+
+    users_resp = client.get("/rep/users")
+    assert users_resp.status_code == 200
+    html = users_resp.get_data(as_text=True)
+    assert "Total Users" in html
+    assert "Aoife Brennan" in html
+    assert "Niamh Gallagher" in html
+    assert "$argon2id$" not in html
+
+    # Filter by Group A students and search wildcard handling
+    group_a_html = client.get("/rep/users?role=student&cohort=MSc+Cybersecurity+Group+A").get_data(as_text=True)
+    assert "Aoife Brennan" not in group_a_html
+    assert "groupa.student@nci-demo.example" in group_a_html
+
+    wildcard_html = client.get("/rep/users?q=%25").get_data(as_text=True)
+    assert "No matching users" in wildcard_html
